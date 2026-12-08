@@ -1,0 +1,105 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	The Calculator on Uno's UWP CoreWindow host (Xbox in Developer Mode, Windows desktop), JIT and self-contained.
+	Modelled on Uno's src/SamplesApp/SamplesApp.Uwp: Uno.Calculator is a single-project Uno.Sdk head whose TFMs
+	a UWP project can't reference, so this head packages a framework-dependent publish of its desktop target
+	(the "payload", see build-local.ps1). Packaging needs Visual Studio's MSBuild.exe.
+
+	Every Uno assembly comes from the host branch's sources (UnoHostSrcDir), not from the Uno.WinUI package the
+	payload compiled against: _CalcRemovePayloadDuplicates drops the payload's copies.
+	-->
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<UseUwp>true</UseUwp>
+		<EnableMsixTooling>true</EnableMsixTooling>
+		<Platforms>x64</Platforms>
+		<Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+		<DefaultLanguage>en-US</DefaultLanguage>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<RootNamespace>CalculatorApp.Uwp</RootNamespace>
+		<AssemblyName>CalculatorApp.Uwp</AssemblyName>
+		<SelfContained>true</SelfContained>
+		<!-- The calculator is reflection heavy (page lookup by type name, x:Bind), and NativeAOT can't load the payload anyway. -->
+		<PublishAot>false</PublishAot>
+		<IsPackable>false</IsPackable>
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+		<CsWinRTAotWarningLevel>0</CsWinRTAotWarningLevel>
+
+		<!-- Test signing. Pass /p:PackageCertificateThumbprint=<thumbprint of a cert in CurrentUser\My whose subject is the manifest Publisher> -->
+		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+		<AppxBundle>Never</AppxBundle>
+		<AppxPackageDir>$(MSBuildThisFileDirectory)AppPackages\</AppxPackageDir>
+		<AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+
+		<!-- A checkout of unoplatform/uno on the UWP host branch (dev/mazi/skia-uwp-host). -->
+		<UnoHostSrcDir Condition="'$(UnoHostSrcDir)' == ''">D:\Work\uno\uno-worktrees\skia-uwp-host-calc\src\</UnoHostSrcDir>
+		<CalcPayloadDir Condition="'$(CalcPayloadDir)' == ''">$(MSBuildThisFileDirectory)obj\CalcPayload\$(Configuration)\</CalcPayloadDir>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Runtime.Uwp\Uno.UI.Runtime.Uwp.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Runtime.Uwp.Interop\Uno.UI.Runtime.Uwp.Interop.csproj" />
+
+		<!-- The rest of the Uno assemblies the payload ships, so none of them runs from the package. -->
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Composition.Managed\Uno.UI.Composition.Managed.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Composition.WebGpu.Init\Uno.UI.Composition.WebGpu.Init.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)AddIns\Uno.WinUI.Graphics2DSK\Uno.WinUI.Graphics2DSK.Crossruntime.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Extras\Uno.UI.Extras.Generic.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.FluentTheme\Uno.UI.FluentTheme.csproj" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Adapter.Microsoft.Extensions.Logging\Uno.UI.Adapter.Microsoft.Extensions.Logging.csproj" />
+
+		<!-- Composition.Skia, Composition.Managed and Extras compile against the *.Reference builds of these, which
+		     lack the runtime internals (e.g. CoreDispatcher.DispatchOverride): ship the Skia implementations. -->
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.Foundation\Uno.Foundation.Generic.csproj" TreatAsPackageReference="false" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.WinRT\Uno.WinRT.Generic.csproj" TreatAsPackageReference="false" />
+		<ProjectReference Include="$(UnoHostSrcDir)Uno.UI.Dispatching\Uno.UI.Dispatching.Generic.csproj" TreatAsPackageReference="false" />
+
+		<!-- Compile-time only: at run time it loads from the payload through Program's Resolving handler. -->
+		<Reference Include="$(CalcPayloadDir)Uno.Calculator.dll" Private="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="Assets\Tiles\*.png" />
+		<!-- Static CRT build (build-win32.bat static): the desktop one needs the VC++ redistributable, which Xbox lacks. -->
+		<Content Include="$(MSBuildThisFileDirectory)../../native/bin/win32-static/CalcManager.dll" Link="CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!-- Left out: the desktop host files, native pdbs and non-Windows natives. -->
+	<ItemGroup>
+		<_CalcPayload Include="$(CalcPayloadDir)**\*"
+			Exclude="$(CalcPayloadDir)CalcManager.dll;$(CalcPayloadDir)Uno.Calculator.exe;$(CalcPayloadDir)Uno.Calculator.deps.json;$(CalcPayloadDir)Uno.Calculator.runtimeconfig.json;$(CalcPayloadDir)Uno.UI.Runtime.Win32*.dll;$(CalcPayloadDir)Uno.UI.Runtime.X11.dll;$(CalcPayloadDir)Uno.UI.Runtime.MacOS.dll;$(CalcPayloadDir)Uno.UI.Runtime.Linux.FrameBuffer.dll;$(CalcPayloadDir)lib*.pdb;$(CalcPayloadDir)runtimes\linux-*\**;$(CalcPayloadDir)runtimes\osx*\**;$(CalcPayloadDir)runtimes\win-arm64\**" />
+		<Content Include="@(_CalcPayload)"
+			Link="%(RecursiveDir)%(Filename)%(Extension)"
+			TargetPath="%(RecursiveDir)%(Filename)%(Extension)"
+			CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<Target Name="_CalcCheckPayload" BeforeTargets="ResolveAssemblyReferences">
+		<Error Condition="!Exists('$(CalcPayloadDir)Uno.Calculator.dll')"
+			Text="No calculator payload in $(CalcPayloadDir). Run build-local.ps1, which publishes it first." />
+	</Target>
+
+	<!-- The head ships its own copy of what it references (Uno, the runtime pack...): drop the payload's. -->
+	<Target Name="_CalcRemovePayloadDuplicates" AfterTargets="ResolveReferences" BeforeTargets="AssignTargetPaths">
+		<ItemGroup>
+			<_CalcReferenceOnly Include="@(ReferenceCopyLocalPaths)" Condition="$([System.String]::Copy('%(FullPath)').Contains('.Reference\'))" />
+			<ReferenceCopyLocalPaths Remove="@(_CalcReferenceOnly)" />
+		</ItemGroup>
+		<Error Condition="'@(_CalcReferenceOnly)' != '' and !@(ReferenceCopyLocalPaths->AnyHaveMetadataValue('Filename', 'Uno.WinRT'))"
+			Text="Dropped the reference-only Uno.WinRT, and no implementation took its place." />
+		<ItemGroup>
+			<_CalcHeadFile Include="@(ReferenceCopyLocalPaths)" TargetPath="%(ReferenceCopyLocalPaths.DestinationSubDirectory)%(Filename)%(Extension)" />
+			<_CalcHeadFile Include="@(RuntimePackAsset)" TargetPath="%(Filename)%(Extension)" />
+			<Content Remove="@(_CalcHeadFile)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
+		</ItemGroup>
+	</Target>
+
+</Project>

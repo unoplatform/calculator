@@ -1,0 +1,3 @@
+<Project>
+  <!-- Empty: stops the repo-root Directory.Build.targets from applying to this head. -->
+</Project>

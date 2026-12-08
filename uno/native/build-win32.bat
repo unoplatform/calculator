@@ -13,6 +13,9 @@ set "SRC=%ROOT%\src\CalcManager"
 set "SHIM=%ROOT%\uno\native\src"
 set "OUT=%ROOT%\uno\native\bin\win32"
 set "OBJ=%ROOT%\uno\native\obj\win32"
+set "CRT=/MD"
+REM "static" links the CRT in (/MT) for the UWP host, which can't count on the VC++ redistributable (Xbox).
+if /i "%~1"=="static" (set "CRT=/MT" & set "OUT=%ROOT%\uno\native\bin\win32-static" & set "OBJ=%ROOT%\uno\native\obj\win32-static")
 
 if not exist "%OBJ%" mkdir "%OBJ%"
 if not exist "%OUT%" mkdir "%OUT%"
@@ -25,7 +28,7 @@ pushd "%OBJ%"
 echo === compiling ===
 REM UnitConverter.cpp and NumberFormattingUtils.cpp are deliberately absent: unit conversion has no
 REM native ABI at all - it is a pure-managed port in uno/interop.
-cl /nologo /c /EHsc /std:c++17 /O2 /MD /DNDEBUG /D_WINDOWS /D_USRDLL /DCALCMANAGERWIN32_EXPORTS ^
+cl /nologo /c /EHsc /std:c++17 /O2 %CRT% /DNDEBUG /D_WINDOWS /D_USRDLL /DCALCMANAGERWIN32_EXPORTS ^
    /FI"%SRC%\pch.h" /I"%SRC%" /I"%SRC%\Header Files" /I"%SRC%\CEngine" /I"%SRC%\Ratpack" /I"%SHIM%" ^
    "%SHIM%\CCalcManager.cpp" ^
    "%SRC%\CalculatorHistory.cpp" "%SRC%\CalculatorManager.cpp" "%SRC%\ExpressionCommand.cpp" ^
