@@ -8,7 +8,7 @@ steps:
       version: 9.0.100-rc.2.24474.11
       includePreviewVersions: true
 
-  - task: nventiveCanaryUpdater@5
+  - task: unoplatformCanaryUpdater@1
     displayName: 'Canary Update (dev)'
     retryCountOnTaskFailure: 3
     condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/canaries/dev')
@@ -20,7 +20,7 @@ steps:
       resultFile: '$(Build.ArtifactStagingDirectory)/result.json'
       nugetVersion: dev
       packageAuthor: 'nventive,unoplatform,uno platform'
-      nugetUpdaterVersion: '2.3.0-alpha.46'
+      nugetUpdaterVersion: '1.*'
 
   - pwsh: |
       cd $(build.sourcesdirectory)
