@@ -34,24 +34,61 @@ identity() {
 APP_IDENTITY=$(identity "Apple Distribution|3rd Party Mac Developer Application" "-p codesigning")
 INSTALLER_IDENTITY=$(identity "Mac Developer Installer|Mac Installer Distribution" "-p basic")
 
+property() {
+	dotnet msbuild "$PROJECT" -p:TargetFramework=$FRAMEWORK -p:Configuration=Release -getProperty:$1
+}
+
 for ARCH in arm64 x64; do
 	dotnet publish "$PROJECT" -f $FRAMEWORK -r osx-$ARCH -c Release \
-		-p:PackageFormat=app \
-		-p:UnoMacOSMinimumSystemVersion=12.0 \
-		-p:UnoMacOSCustomInfoPlist="$ROOT/build/macos/Info.plist" \
 		"-p:InformationalVersion=${GITVERSION_INFORMATIONALVERSION:-1.0.0}" \
 		-o "$WORK/$ARCH"
 done
 
-APP=$WORK/universal/Calculator.app
-mkdir -p "$WORK/universal"
+# The app bundle is created here, as the PackageFormat property of the Uno SDK does not support native AOT
+APP="$WORK/Uno Calculator.app"
+RESOURCES=$APP/Contents/Resources
+mkdir -p "$APP/Contents/MacOS" "$RESOURCES"
+ditto "$WORK/arm64" "$RESOURCES"
+rm -rf "$RESOURCES"/*.dSYM "$RESOURCES/Calculator"
+lipo -create "$WORK/arm64/Calculator" "$WORK/x64/Calculator" -output "$APP/Contents/MacOS/Calculator"
 
-dotnet msbuild "$PROJECT" -t:UnoMergeBundles -p:TargetFramework=$FRAMEWORK \
-	-p:UnoX64Bundle="$(find "$WORK/x64" -maxdepth 1 -name '*.app')" \
-	-p:UnoArm64Bundle="$(find "$WORK/arm64" -maxdepth 1 -name '*.app')" \
-	-p:UnoFatBundle="$APP"
+# The libraries of the packages are already universal
+for LIBRARY in "$RESOURCES"/*.dylib; do
+	NAME=$(basename "$LIBRARY")
+	if [ "$(lipo -archs "$LIBRARY" | wc -w)" -eq 1 ]; then
+		lipo -create "$WORK/arm64/$NAME" "$WORK/x64/$NAME" -output "$LIBRARY"
+	fi
+	lipo "$LIBRARY" -verify_arch arm64 x86_64
+done
 
-lipo -info "$APP/Contents/MacOS/Calculator"
+ICONS=$WORK/icon.iconset
+mkdir -p "$ICONS"
+for SIZE in 16 32 128 256 512; do
+	sips -z $SIZE $SIZE "$ROOT/src/Calculator/Assets/Icons/icon.png" --out "$ICONS/icon_${SIZE}x$SIZE.png" > /dev/null
+	sips -z $((SIZE * 2)) $((SIZE * 2)) "$ROOT/src/Calculator/Assets/Icons/icon.png" --out "$ICONS/icon_${SIZE}x$SIZE@2x.png" > /dev/null
+done
+iconutil -c icns "$ICONS" -o "$RESOURCES/icon.icns"
+
+PLIST=$APP/Contents/Info.plist
+cp "$ROOT/build/macos/Info.plist" "$PLIST"
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$PLIST"
+plutil -replace CFBundleShortVersionString -string "$(property ApplicationDisplayVersion)" "$PLIST"
+plutil -replace CFBundleVersion -string "$(property ApplicationVersion)" "$PLIST"
+plutil -lint "$PLIST"
+plutil -p "$PLIST"
+
+# Check that the application starts, before it is signed for the store: it can only be started by the store after that
+"$APP/Contents/MacOS/Calculator" > "$WORK/run.log" 2>&1 &
+APP_PID=$!
+sleep 15
+screencapture -x "${SCREENSHOT_PATH:-$WORK/screenshot.png}" || true
+if ! kill "$APP_PID"; then
+	cat "$WORK/run.log"
+	echo "The application does not start"
+	exit 1
+fi
+cat "$WORK/run.log"
+
 cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 xattr -cr "$APP"
 

@@ -10,7 +10,7 @@ buildManager() {
 	echo "Building CalcManager for $2 - $OUTPUT_PATH"
 
 	xcrun -sdk macosx clang++ \
-		-target $1-apple-macos12.0 \
+		-target $1-apple-macos14.0 \
 		-std=c++1z \
 		-stdlib=libc++ \
 		-O2 \

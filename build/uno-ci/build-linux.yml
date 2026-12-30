@@ -9,6 +9,7 @@ jobs:
     CalculatorTargetFramework: net11.0-desktop
     NUGET_PACKAGES: $(build.sourcesdirectory)/.nuget
     VersionCodeOffset: 400559 # last value for the APK release
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
 
   workspace:
     clean: all
@@ -23,8 +24,8 @@ jobs:
   - template: gitversion.yml
 
   - bash: |
-      sudo apt-get update
-      sudo apt-get install -y clang llvm lld g++-aarch64-linux-gnu g++-arm-linux-gnueabihf
+      sudo apt-get $APT_OPTIONS update
+      sudo apt-get $APT_OPTIONS install -y clang llvm lld g++-aarch64-linux-gnu g++-arm-linux-gnueabihf
     displayName: 'Install the compilers'
     retryCountOnTaskFailure: 3
 
@@ -62,6 +63,9 @@ jobs:
   pool:
     vmImage: 'ubuntu-24.04'
 
+  variables:
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+
   steps:
   - template: linux-download-app.yml
 
@@ -79,7 +83,7 @@ jobs:
       EOF
       # The main archive only has the amd64 packages
       sudo sed -i '/^Architectures:/d; /^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-      sudo apt-get update
+      sudo apt-get $APT_OPTIONS update
     displayName: 'Install Snapcraft'
     retryCountOnTaskFailure: 3
 
@@ -110,12 +114,15 @@ jobs:
   pool:
     vmImage: 'ubuntu-24.04'
 
+  variables:
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+
   steps:
   - template: linux-download-app.yml
 
   - bash: |
-      sudo apt-get update
-      sudo apt-get install -y flatpak flatpak-builder qemu-user-static
+      sudo apt-get $APT_OPTIONS update
+      sudo apt-get $APT_OPTIONS install -y flatpak flatpak-builder qemu-user-static
       flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     displayName: 'Install Flatpak'
     retryCountOnTaskFailure: 3

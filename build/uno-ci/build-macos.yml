@@ -75,6 +75,7 @@ jobs:
     displayName: Build the App Store package
     env:
       PROFILE_PATH: $(macProfile.secureFilePath)
+      SCREENSHOT_PATH: $(Agent.TempDirectory)/Calculator.png
 
   - task: PublishBuildArtifacts@1
     condition: always()
@@ -82,4 +83,13 @@ jobs:
     inputs:
       PathtoPublish: $(build.artifactstagingdirectory)
       ArtifactName: Uno-Calculator-macOS
+      ArtifactType: Container
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish the screenshot of the started application
+    condition: always()
+    continueOnError: true
+    inputs:
+      PathtoPublish: $(Agent.TempDirectory)/Calculator.png
+      ArtifactName: Uno-Calculator-macOS-screenshot
       ArtifactType: Container
