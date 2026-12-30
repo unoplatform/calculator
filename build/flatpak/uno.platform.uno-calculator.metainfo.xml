@@ -9,7 +9,7 @@
     <name>Uno Platform</name>
   </developer>
   <description>
-    <p>The Uno Calculator is a port of the Windows Calculator made with Uno Platform. It has standard, scientific and programmer modes, a date calculator, and converters for units and currencies.</p>
+    <p>The Uno Calculator is a port of the Windows Calculator made with Uno Platform. It has standard, scientific and programmer modes, and converters for units and currencies.</p>
   </description>
   <launchable type="desktop-id">uno.platform.uno-calculator.desktop</launchable>
   <url type="homepage">https://platform.uno</url>
