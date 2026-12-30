@@ -32,17 +32,29 @@ jobs:
       certSecureFile: UnoPlatform-Apple-Distribution.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
-      keychainPassword: $(Build.BuildId) # Both certificates are installed in the same temporary keychain
       opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
-  - task: InstallAppleCertificate@2
-    displayName: Install the installer certificate
+  - task: DownloadSecureFile@1
+    name: installerCertificate
+    displayName: Download the installer certificate
     inputs:
-      certSecureFile: UnoPlatform-MacInstaller.p12
-      certPwd: $(appleappstorecertificatepassword)
-      keychain: temp
-      keychainPassword: $(Build.BuildId) # Both certificates are installed in the same temporary keychain
-      opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
+      secureFile: UnoPlatform-MacInstaller.p12
+
+  # InstallAppleCertificate can only add a single certificate to its temporary keychain
+  - bash: |
+      set -e
+      KEYCHAIN=$(Agent.TempDirectory)/installer.keychain
+      KEYCHAIN_PASSWORD=$(uuidgen)
+      security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+      security set-keychain-settings -lut 21600 "$KEYCHAIN"
+      security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+      security import "$CERTIFICATE_PATH" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+      security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+      security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+    displayName: Install the installer certificate
+    env:
+      CERTIFICATE_PATH: $(installerCertificate.secureFilePath)
+      CERTIFICATE_PASSWORD: $(appleappstorecertificatepassword)
 
   - task: DownloadSecureFile@1
     name: macProfile
