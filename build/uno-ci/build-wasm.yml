@@ -16,6 +16,7 @@ jobs:
     clean: true
     fetchDepth: 0
 
+  - template: linux-free-disk.yml
   - template: dotnet-install.yml
     parameters:
       Workloads: wasm-tools

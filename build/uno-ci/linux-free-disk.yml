@@ -1,0 +1,6 @@
+# The ahead of time compilation needs more space than available on the hosted agents
+steps:
+- bash: |
+    sudo rm -rf /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+    df -h /
+  displayName: 'Remove unused tools'
