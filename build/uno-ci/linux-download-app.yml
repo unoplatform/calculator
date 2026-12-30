@@ -8,6 +8,7 @@ steps:
 
 - bash: |
     set -e
+    mkdir -p $(build.sourcesdirectory)/build/app
     for RID in linux-x64 linux-arm64; do
       unzip -q $(Agent.TempDirectory)/Calculator/skia/Calculator-$RID.zip -d $(build.sourcesdirectory)/build/app/$RID
     done
