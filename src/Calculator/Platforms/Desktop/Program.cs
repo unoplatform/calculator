@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Uno.UI.Hosting;
 
 namespace CalculatorApp
@@ -9,8 +10,6 @@ namespace CalculatorApp
 		[STAThread]
 		public static void Main(string[] args)
 		{
-			UseBundleResources();
-
 			App.InitializeLogging();
 
 			var host = UnoPlatformHostBuilder.Create()
@@ -27,8 +26,11 @@ namespace CalculatorApp
 		/// <summary>
 		/// In a macOS application the assets and the native libraries are in Contents/Resources,
 		/// but the base directory of a native AOT executable is its own folder, Contents/MacOS.
+		/// This is a module initializer because Uno loads the ICU libraries in its own one, before Main.
+		/// The initializers of the project run before the generated ones.
 		/// </summary>
-		private static void UseBundleResources()
+		[ModuleInitializer]
+		internal static void UseBundleResources()
 		{
 			var contents = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
 			var resources = Path.Combine(contents, "Resources");
