@@ -34,6 +34,7 @@ jobs:
       certSecureFile: UnoPlatform-Apple-Distribution.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
+      opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
   - task: InstallAppleProvisioningProfile@1
     displayName: Install Provisioning Profile

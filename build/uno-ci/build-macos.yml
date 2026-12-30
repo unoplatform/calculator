@@ -30,6 +30,7 @@ jobs:
       certSecureFile: UnoPlatform-Apple-Distribution.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
+      opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
   - task: InstallAppleCertificate@2
     displayName: Install the installer certificate
@@ -37,6 +38,7 @@ jobs:
       certSecureFile: UnoPlatform-MacInstaller.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
+      opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
   - task: DownloadSecureFile@1
     name: macProfile
