@@ -61,7 +61,7 @@ jobs:
       ALIAS=${{ parameters.KeystoreAlias }}
       if [ -z "$KEYSTORE_PATH" ]; then
         # Temporary key: this package can be installed, but not uploaded to the store
-        export KEYSTORE_PASSWORD=$(uuidgen)
+        export KEYSTORE_PASSWORD=$(openssl rand -hex 24)
         KEYSTORE_PATH=$(Agent.TempDirectory)/debug.keystore
         keytool -genkeypair -keystore $KEYSTORE_PATH -alias $ALIAS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Uno Calculator CI"
       fi
