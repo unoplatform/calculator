@@ -1,0 +1,38 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+
+# Flathub builds the app itself, from the manifest in github.com/flathub/uno.platform.uno-calculator.
+# A pull request there is the draft, and merging it publishes the app.
+jobs:
+- deployment: Flathub_${{ parameters.phase }}
+  displayName: 'Flathub'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.Flathub_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  ${{ else }}:
+    dependsOn: SnapStore_upload
+  variables:
+  - group: Uno Calculator Flathub
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: ubuntu-24.04
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Calculator'
+          inputs:
+            buildType: current
+            artifactName: Calculator
+            itemPattern: 'Calculator/skia/*.snap'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - bash: build/store/flathub.sh ${{ parameters.phase }} "$(Pipeline.Workspace)/drop/Calculator/skia"
+          displayName: ${{ iif(eq(parameters.phase, 'release'), 'Merge the pull request of this build', 'Open or update the pull request') }}
+          env:
+            GH_TOKEN: $(FLATHUB_GITHUB_TOKEN)

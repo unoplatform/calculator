@@ -1,0 +1,6 @@
+# In every release job, so that it also runs when a failed job is retried
+steps:
+- bash: python3 build/store/claim-release.py
+  displayName: 'Check that no newer build was released'
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)

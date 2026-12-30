@@ -1,0 +1,38 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+
+jobs:
+- deployment: MicrosoftStore_${{ parameters.phase }}
+  displayName: 'Microsoft Store'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.MicrosoftStore_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  variables:
+  - group: Uno Calculator Microsoft Store
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: windows-2022
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Uno-Calculator-windows'
+          inputs:
+            buildType: current
+            artifactName: Uno-Calculator-windows
+            itemPattern: '**/*.@(msixupload|msixbundle|msix)'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - pwsh: build/store/microsoft-store.ps1 -Phase ${{ parameters.phase }} -PackageFolder "$(Pipeline.Workspace)/drop/Uno-Calculator-windows"
+          displayName: ${{ iif(eq(parameters.phase, 'release'), 'Submit the draft of this build', 'Create a draft submission') }}
+          env:
+            MSSTORE_PRODUCT_ID: $(MSSTORE_PRODUCT_ID)
+            PARTNER_CENTER_TENANT_ID: $(PARTNER_CENTER_TENANT_ID)
+            PARTNER_CENTER_SELLER_ID: $(PARTNER_CENTER_SELLER_ID)
+            PARTNER_CENTER_CLIENT_ID: $(PARTNER_CENTER_CLIENT_ID)
+            PARTNER_CENTER_CLIENT_SECRET: $(PARTNER_CENTER_CLIENT_SECRET)

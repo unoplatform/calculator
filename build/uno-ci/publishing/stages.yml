@@ -1,0 +1,68 @@
+parameters:
+- name: googlePlay
+  type: boolean
+- name: appStore
+  type: boolean
+- name: snapStore
+  type: boolean
+- name: website
+  type: boolean
+- name: microsoftStore
+  type: boolean
+- name: flathub
+  type: boolean
+
+stages:
+# Every merge: testing and draft tracks, and the staging website
+- stage: Upload
+  displayName: 'Upload to stores and staging'
+  dependsOn: Build
+  jobs:
+  - ${{ if parameters.googlePlay }}:
+    - template: google-play.yml
+      parameters: { phase: upload }
+  - ${{ if parameters.appStore }}:
+    - template: app-store.yml
+      parameters: { phase: upload, platform: iOS }
+    - template: app-store.yml
+      parameters: { phase: upload, platform: macOS }
+  - ${{ if parameters.snapStore }}:
+    - template: snap-store.yml
+      parameters: { phase: upload }
+  - ${{ if parameters.microsoftStore }}:
+    - template: microsoft-store.yml
+      parameters: { phase: upload }
+  - ${{ if and(parameters.flathub, parameters.snapStore) }}:
+    - template: flathub.yml
+      parameters: { phase: upload }
+  - ${{ if parameters.website }}:
+    - template: website.yml
+      parameters: { phase: upload }
+
+# Waits for the approval on the production environment, once for all jobs
+- stage: Release
+  displayName: 'Release to the public'
+  dependsOn: Upload
+  # Each store releases if its own upload worked, so one store cannot hold back the others
+  condition: and(not(canceled()), ne(dependencies.Upload.result, 'Skipped'))
+  jobs:
+  - ${{ if parameters.googlePlay }}:
+    - template: google-play.yml
+      parameters: { phase: release }
+  - ${{ if parameters.appStore }}:
+    - template: app-store.yml
+      parameters: { phase: release, platform: iOS }
+    - template: app-store.yml
+      parameters: { phase: release, platform: macOS }
+  - ${{ if parameters.snapStore }}:
+    - template: snap-store.yml
+      parameters: { phase: release }
+  - ${{ if parameters.microsoftStore }}:
+    - template: microsoft-store.yml
+      parameters: { phase: release }
+  - ${{ if and(parameters.flathub, parameters.snapStore) }}:
+    - template: flathub.yml
+      parameters: { phase: release }
+  - ${{ if parameters.website }}:
+    - template: website.yml
+      parameters: { phase: release }

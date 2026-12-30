@@ -1,3 +1,31 @@
+parameters:
+# Stores that a merge to uno uploads to. Turn a store on once its account and credentials exist:
+# see build/uno-ci/publishing/README.md.
+- name: publishGooglePlay
+  displayName: 'Publish to Google Play'
+  type: boolean
+  default: true
+- name: publishAppStore
+  displayName: 'Publish to the App Store (iOS and macOS)'
+  type: boolean
+  default: true
+- name: publishSnapStore
+  displayName: 'Publish to the Snap Store'
+  type: boolean
+  default: true
+- name: publishWebsite
+  displayName: 'Publish the website'
+  type: boolean
+  default: true
+- name: publishMicrosoftStore
+  displayName: 'Publish to the Microsoft Store'
+  type: boolean
+  default: false
+- name: publishFlathub # Needs publishSnapStore: the Flathub package is built from our snap
+  displayName: 'Publish to Flathub'
+  type: boolean
+  default: false
+
 stages:
 - stage: Build
   jobs:
@@ -7,3 +35,15 @@ stages:
   - template: build/uno-ci/build-macos.yml
   - template: build/uno-ci/build-windows.yml
   - template: build/uno-ci/build-linux.yml
+
+# A compile-time condition, because Azure DevOps looks up environments, service connections and
+# variable groups before it evaluates runtime ones. The canary pipeline shares this file.
+- ${{ if and(eq(variables['Build.SourceBranch'], 'refs/heads/uno'), eq(variables['Build.DefinitionName'], 'Calculator CI')) }}:
+  - template: build/uno-ci/publishing/stages.yml
+    parameters:
+      googlePlay: ${{ parameters.publishGooglePlay }}
+      appStore: ${{ parameters.publishAppStore }}
+      snapStore: ${{ parameters.publishSnapStore }}
+      website: ${{ parameters.publishWebsite }}
+      microsoftStore: ${{ parameters.publishMicrosoftStore }}
+      flathub: ${{ parameters.publishFlathub }}
