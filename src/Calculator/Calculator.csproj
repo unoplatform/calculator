@@ -149,4 +149,10 @@
 			</ItemGroup>
 		</When>
 	</Choose>
+	<!-- The debug symbols of the native dependencies are larger than the application -->
+	<Target Name="RemoveSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(TargetFramework)' == 'net11.0-desktop'">
+		<ItemGroup>
+			<ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+		</ItemGroup>
+	</Target>
 </Project>
