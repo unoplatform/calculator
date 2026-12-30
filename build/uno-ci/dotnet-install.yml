@@ -1,0 +1,17 @@
+parameters:
+  DotNetVersion: '11.0.101'
+  # Workloads to install, separated by spaces
+  Workloads: ''
+
+steps:
+  - task: UseDotNet@2
+    displayName: 'Use .NET SDK ${{ parameters.DotNetVersion }}'
+    retryCountOnTaskFailure: 3
+    inputs:
+      packageType: sdk
+      version: ${{ parameters.DotNetVersion }}
+
+  - ${{ if ne(parameters.Workloads, '') }}:
+    - script: dotnet workload install ${{ parameters.Workloads }}
+      displayName: 'Install .NET workloads'
+      retryCountOnTaskFailure: 3

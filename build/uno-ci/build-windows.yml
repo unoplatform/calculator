@@ -1,0 +1,85 @@
+parameters:
+# Name of the code signing certificate (pfx) in the secure files of the library, and of the variable that contains its password.
+# The package is not signed when it is empty: it can be uploaded to the Microsoft Store, which signs it, but not installed directly.
+- name: CertificateSecureFile
+  type: string
+  default: ''
+# Publisher of the package, as given by the Partner Center (CN=...). The one of Package.appxmanifest is used when it is empty.
+- name: Publisher
+  type: string
+  default: ''
+
+jobs:
+- job: Windows
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'windows-2025-vs2026'
+
+  variables:
+    NUGET_PACKAGES: $(build.sourcesdirectory)\.nuget
+    VersionCodeOffset: 400559 # last value for the APK release
+
+  workspace:
+     clean: all
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: dotnet-install.yml
+  - template: canary-updater.yml
+  - template: gitversion.yml
+
+  - script: dotnet build $(build.sourcesdirectory)\src\build\build.csproj -c Release
+    displayName: Update versions
+
+  - ${{ each platform in split('x64,ARM64', ',') }}:
+    - task: MSBuild@1
+      displayName: Build CalcManager (${{ platform }})
+      inputs:
+        solution: src/CalcManager.Win32/CalcManager.Win32.vcxproj
+        msbuildLocationMethod: version
+        msbuildVersion: latest
+        msbuildArchitecture: x64
+        msbuildArguments: /p:Configuration=Release /p:Platform=${{ platform }}
+        clean: false
+        maximumCpuCount: true
+        restoreNugetPackages: false
+
+  - ${{ if ne(parameters.CertificateSecureFile, '') }}:
+    - task: DownloadSecureFile@1
+      name: msixCertificate
+      displayName: 'Download the certificate'
+      inputs:
+        secureFile: ${{ parameters.CertificateSecureFile }}
+
+  - pwsh: |
+      $arguments = @("-p:InformationalVersion=$env:GITVERSION_INFORMATIONALVERSION")
+      if ("${{ parameters.Publisher }}") { $arguments += "-p:UnoMsixPublisher=`"${{ parameters.Publisher }}`"" }
+      dotnet publish -f net11.0-desktop -c Release $(build.sourcesdirectory)\src\Calculator\Calculator.csproj -p:PackageFormat=msixbundle -p:AppxPackageDir=$(build.artifactstagingdirectory)\ $arguments
+      exit $LASTEXITCODE
+    displayName: 'Build the MSIX bundle'
+
+  - ${{ if ne(parameters.CertificateSecureFile, '') }}:
+    - pwsh: |
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+        $bundle = Get-ChildItem $(build.artifactstagingdirectory)\*.msixbundle
+        # Importing the certificate keeps its password out of the command lines
+        $password = ConvertTo-SecureString $env:CERTIFICATE_PASSWORD -AsPlainText -Force
+        $certificate = Import-PfxCertificate -FilePath "$(msixCertificate.secureFilePath)" -CertStoreLocation Cert:\CurrentUser\My -Password $password
+        & $signtool sign /fd SHA256 /sha1 $certificate.Thumbprint /tr http://timestamp.digicert.com /td SHA256 $bundle.FullName
+        exit $LASTEXITCODE
+      displayName: 'Sign the MSIX bundle'
+      env:
+        CERTIFICATE_PASSWORD: $(MsixCertificatePassword)
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Package Artifacts
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      pathToPublish: $(build.artifactstagingdirectory)
+      artifactType: container
+      artifactName: Uno-Calculator-windows

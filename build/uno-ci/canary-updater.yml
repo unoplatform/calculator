@@ -1,13 +1,6 @@
 
 steps:
 
-  - task: UseDotNet@2
-    displayName: 'Use .NET'
-    inputs:
-      packageType: 'sdk'
-      version: 9.0.100-rc.2.24474.11
-      includePreviewVersions: true
-
   - task: unoplatformCanaryUpdater@1
     displayName: 'Canary Update (dev)'
     retryCountOnTaskFailure: 3
@@ -23,11 +16,6 @@ steps:
       nugetUpdaterVersion: '1.*'
 
   - pwsh: |
-      cd $(build.sourcesdirectory)
-      dotnet nuget add source https://pkgs.dev.azure.com/uno-platform/1dd81cbd-cb35-41de-a570-b0df3571a196/_packaging/unoplatformdev/nuget/v3/index.json -n unodev
-    displayName: 'Use uno dev source'
-
-  - pwsh: |
       gci -r -include "info.plist" |
       foreach-object {
           $a = $_.fullname; ( get-content $a ) |
@@ -41,4 +29,11 @@ steps:
           $a = $_.fullname; ( get-content $a ) |
           foreach-object { $_ -replace "uno.platform.calculator","uno.platform.calculator.canary" }  | 
           set-content $a }
+    condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/canaries')
+
+  - pwsh: |
+      $a = "$(build.sourcesdirectory)/src/Calculator/Calculator.csproj"
+      ( get-content $a ) |
+      foreach-object { $_ -replace "<ApplicationId>uno.platform.calculator<","<ApplicationId>uno.platform.calculator-canary<" }  |
+      set-content $a
     condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/canaries')

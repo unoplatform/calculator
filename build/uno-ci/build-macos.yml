@@ -1,0 +1,67 @@
+jobs:
+- job: macOS
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'macOS-26'
+
+  variables:
+    - name: NUGET_PACKAGES
+      value: $(build.sourcesdirectory)/.nuget
+    - name: VersionCodeOffset
+      value: 400559 # last value for the APK release
+    - group: unoplatform.apple.ios.appstore.distribution
+
+  workspace:
+     clean: all
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: dotnet-install.yml
+  - template: canary-updater.yml
+  - template: gitversion.yml
+
+  - task: InstallAppleCertificate@2
+    displayName: Install the application certificate
+    inputs:
+      certSecureFile: UnoPlatform-Apple-Distribution.p12
+      certPwd: $(appleappstorecertificatepassword)
+      keychain: temp
+
+  - task: InstallAppleCertificate@2
+    displayName: Install the installer certificate
+    inputs:
+      certSecureFile: UnoPlatform-MacInstaller.p12
+      certPwd: $(appleappstorecertificatepassword)
+      keychain: temp
+
+  - task: DownloadSecureFile@1
+    name: macProfile
+    displayName: Download the provisioning profile
+    inputs:
+      secureFile: Uno_Calculator_mac.provisionprofile
+
+  - bash: dotnet build $(build.sourcesdirectory)/src/build/build.csproj -c Release
+    displayName: Update versions
+
+  - bash: |
+      cd $(build.sourcesdirectory)/src/CalcManager
+      ./build_macos.sh
+    displayName: Build native CalcManager
+
+  - bash: |
+      $(build.sourcesdirectory)/build/macos/build-pkg.sh "$PROFILE_PATH" $(build.artifactstagingdirectory)
+    displayName: Build the App Store package
+    env:
+      PROFILE_PATH: $(macProfile.secureFilePath)
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)
+      ArtifactName: Uno-Calculator-macOS
+      ArtifactType: Container

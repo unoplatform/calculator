@@ -1,28 +1,24 @@
 #!/bin/bash
+set -e
 
-xcrun -sdk macosx clang \
-    -x c++ \
-    -std=c++1z \
-    -stdlib=libc++ \
-    -c \
-	CEngine/*.cpp RatPack/*.cpp *.cpp -I.  
+# Builds the calculation engine for macOS.
 
-mkdir bin
+buildManager() {
+	OUTPUT_PATH=bin/runtimes/osx-$2/native
+	mkdir -p $OUTPUT_PATH
 
-clang \
-    -x c++ \
-    -arch x86_64 \
-    -std=c++1z \
-    -stdlib=libc++ \
-    -c \
-	CEngine/*.cpp RatPack/*.cpp *.cpp -I.  
+	echo "Building CalcManager for $2 - $OUTPUT_PATH"
 
-mkdir bin/x86_64
+	xcrun -sdk macosx clang++ \
+		-target $1-apple-macos12.0 \
+		-std=c++1z \
+		-stdlib=libc++ \
+		-O2 \
+		-dynamiclib \
+		-install_name @rpath/libCalcManager.dylib \
+		-o $OUTPUT_PATH/libCalcManager.dylib \
+		CEngine/*.cpp Ratpack/*.cpp *.cpp -I.
+}
 
-libtool \
-    -static \
-    *.o \
-    -o ../Calculator.Mobile/macOS/NativeReferences/x86_64/libCalcManager.a
-
-rm *.o
-
+buildManager x86_64 x64
+buildManager arm64 arm64

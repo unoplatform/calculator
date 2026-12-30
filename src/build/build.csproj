@@ -78,15 +78,10 @@
 
 		<PropertyGroup>
 			<_SourceBasePath>../$(AppName)</_SourceBasePath>
-			<_ManifestPath>$(_SourceBasePath).Droid/Properties/AndroidManifest.xml</_ManifestPath>
-			<_PlistFilePath>$(_SourceBasePath).iOS/Info.plist</_PlistFilePath>
-			<_macPlistFilePath>$(_SourceBasePath).macOS/Info.plist</_macPlistFilePath>
-			<_AppxManifestPath>$(_SourceBasePath).UWP/Package.appxmanifest</_AppxManifestPath>
-
-			<_mobileSourceBasePath>../$(AppName).Mobile</_mobileSourceBasePath>
-			<_MobileAndroidManifestPath>$(_mobileSourceBasePath)/Android/AndroidManifest.xml</_MobileAndroidManifestPath>
-			<_catalystPlistFilePath>$(_mobileSourceBasePath)/MacCatalyst/Info.plist</_catalystPlistFilePath>
-			<_MobileiOSPlistFilePath>$(_mobileSourceBasePath)/iOS/Info.plist</_MobileiOSPlistFilePath>
+			<_ProjectPath>$(_SourceBasePath)/$(AppName).csproj</_ProjectPath>
+			<_AndroidManifestPath>$(_SourceBasePath)/Platforms/Android/AndroidManifest.xml</_AndroidManifestPath>
+			<_iOSPlistFilePath>$(_SourceBasePath)/Platforms/iOS/Info.plist</_iOSPlistFilePath>
+			<_AppxManifestPath>$(_SourceBasePath)/Package.appxmanifest</_AppxManifestPath>
 
 			<_AndroidNamespace>
 				<Namespace Prefix="android" Uri="http://schemas.android.com/apk/res/android" />
@@ -99,60 +94,53 @@
 		<Message Text="Updating Package versions" />
 		<Message Text="_AppVersion: $(_AppVersion) _BuildNumber: $(_BuildNumber) _AppleBuildNumber: $(_AppleBuildNumber) _VersionCode: $(_VersionCode)" Importance="high" />
 
-		<!-- Android netcore -->
-		<XmlPoke Condition="Exists('$(_MobileAndroidManifestPath)')"
-                     XmlInputPath="$(_MobileAndroidManifestPath)"
+		<!-- Android -->
+		<XmlPoke Condition="Exists('$(_AndroidManifestPath)')"
+                     XmlInputPath="$(_AndroidManifestPath)"
                      Query="/manifest/@android:versionName"
                      Value="$(_AppVersion)"
                      Namespaces="$(_AndroidNamespace)" />
 
-		<XmlPoke Condition="Exists('$(_MobileAndroidManifestPath)')"
-                     XmlInputPath="$(_MobileAndroidManifestPath)"
+		<XmlPoke Condition="Exists('$(_AndroidManifestPath)')"
+                     XmlInputPath="$(_AndroidManifestPath)"
                      Query="/manifest/@android:versionCode"
                      Value="$(_VersionCode)"
                      Namespaces="$(_AndroidNamespace)" />
 
-		<!-- catalyst -->
+		<!-- iOS -->
 		<!-- Using our own _XmlUpdate instead of XmlPoke to avoid unecessary (and possibly breaking) changes in the plist -->
-		<_XmlUpdate Condition="Exists('$(_catalystPlistFilePath)')"
-                            XmlFileName="$(_catalystPlistFilePath)"
+		<_XmlUpdate Condition="Exists('$(_iOSPlistFilePath)')"
+                            XmlFileName="$(_iOSPlistFilePath)"
                             XPath="//plist/dict/key[text() = 'CFBundleShortVersionString']/following-sibling::string[1]"
                             Value="$(_AppVersion)" />
 
-		<_XmlUpdate Condition="Exists('$(_catalystPlistFilePath)')"
-                            XmlFileName="$(_catalystPlistFilePath)"
+		<_XmlUpdate Condition="Exists('$(_iOSPlistFilePath)')"
+                            XmlFileName="$(_iOSPlistFilePath)"
                             XPath="//plist/dict/key[text() = 'CFBundleVersion']/following-sibling::string[1]"
                             Value="$(_AppleBuildNumber)" />
 
-		<!-- Mobile iOS -->
-		<!-- Using our own _XmlUpdate instead of XmlPoke to avoid unecessary (and possibly breaking) changes in the plist -->
-		<_XmlUpdate Condition="Exists('$(_MobileiOSPlistFilePath)')"
-                            XmlFileName="$(_MobileiOSPlistFilePath)"
-                            XPath="//plist/dict/key[text() = 'CFBundleShortVersionString']/following-sibling::string[1]"
-                            Value="$(_AppVersion)" />
+		<!-- macOS -->
+		<XmlPoke XmlInputPath="$(_ProjectPath)"
+                     Query="/Project/PropertyGroup/ApplicationDisplayVersion"
+                     Value="$(_AppVersion)" />
 
-		<_XmlUpdate Condition="Exists('$(_MobileiOSPlistFilePath)')"
-                            XmlFileName="$(_MobileiOSPlistFilePath)"
-                            XPath="//plist/dict/key[text() = 'CFBundleVersion']/following-sibling::string[1]"
-                            Value="$(_AppleBuildNumber)" />
+		<!-- Only for Apple platforms: this version format is not supported by the other ones -->
+		<XmlPoke Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+                     XmlInputPath="$(_ProjectPath)"
+                     Query="/Project/PropertyGroup/ApplicationVersion"
+                     Value="$(_AppleBuildNumber)" />
 
-		<!-- UWP -->
-		<ItemGroup>
-			<_Major Include="$(_AppVersion.Split('.')[0])" />
-			<_Minor Include="$(_AppVersion.Split('.')[1])" />
-			<_Revision Include="$(_AppVersion.Split('.')[2])" />
-		</ItemGroup>
-
-		<!-- Forcing the inclusion of the build number in UWP as the standard format is Major.Minor.Build.Revision -->
-		<!-- Not doing this makes it impossible to update a package unless the version is updated -->
+		<!-- Windows -->
+		<!-- The standard format is Major.Minor.Build.Revision. The Microsoft Store requires a revision of 0, and a higher version
+			 for each update, so the build number is used in place of the patch. -->
 		<PropertyGroup>
-			<_UWPVersion>@(_Major).@(_Minor).$(_BuildNumber).@(_Revision)</_UWPVersion>
+			<_WindowsVersion>$(_AppVersion.Split('.')[0]).$(_AppVersion.Split('.')[1]).$(_BuildNumber).0</_WindowsVersion>
 		</PropertyGroup>
 
 		<XmlPoke Condition="Exists('$(_AppxManifestPath)')"
                      XmlInputPath="$(_AppxManifestPath)"
                      Query="/x:Package/x:Identity/@Version"
-                     Value="$(_UWPVersion)"
+                     Value="$(_WindowsVersion)"
                      Namespaces="$(_WindowsNamespace)" />
 	</Target>
 
