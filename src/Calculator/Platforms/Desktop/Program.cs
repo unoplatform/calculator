@@ -35,9 +35,10 @@ namespace CalculatorApp
 			var contents = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
 			var resources = Path.Combine(contents, "Resources");
 
-			if (Path.GetFileName(contents) == "Contents" && Directory.Exists(resources))
+			if (OperatingSystem.IsMacOS() && Path.GetFileName(contents) == "Contents" && Directory.Exists(resources))
 			{
-				AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", resources + Path.DirectorySeparatorChar);
+				// Without a trailing separator, as Uno appends "Resources" to the parent of this directory to find the assets
+				AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", resources);
 			}
 		}
 	}
