@@ -2,7 +2,7 @@ jobs:
 - job: iOS
   timeoutInMinutes: 90
 
-  # .NET 11 requires Xcode 27
+  # .NET 11 requires Xcode 27, only available in this pool
   pool:
     name: 'GitHub-hosted Agents'
     vmImage: 'xcode-27'
@@ -29,6 +29,11 @@ jobs:
       Workloads: ios
   - template: canary-updater.yml
   - template: gitversion.yml
+
+  # Must be the version required by the iOS workload of the .NET SDK
+  - template: xcode-select.yml
+    parameters:
+      xCodeRoot: /Applications/Xcode_27.3.app
 
   - task: InstallAppleCertificate@2
     displayName: Install Certificate
