@@ -8,6 +8,8 @@ jobs:
     vmImage: 'xcode-27'
 
   variables:
+    - name: CalculatorTargetFramework
+      value: net11.0-ios
     - name: NUGET_PACKAGES
       value: $(build.sourcesdirectory)/.nuget
     - name: VersionCodeOffset

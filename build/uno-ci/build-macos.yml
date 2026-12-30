@@ -6,6 +6,8 @@ jobs:
     vmImage: 'macOS-26'
 
   variables:
+    - name: CalculatorTargetFramework
+      value: net11.0-desktop
     - name: NUGET_PACKAGES
       value: $(build.sourcesdirectory)/.nuget
     - name: VersionCodeOffset
@@ -30,6 +32,7 @@ jobs:
       certSecureFile: UnoPlatform-Apple-Distribution.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
+      keychainPassword: $(Build.BuildId) # Both certificates are installed in the same temporary keychain
       opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
   - task: InstallAppleCertificate@2
@@ -38,6 +41,7 @@ jobs:
       certSecureFile: UnoPlatform-MacInstaller.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
+      keychainPassword: $(Build.BuildId) # Both certificates are installed in the same temporary keychain
       opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
 
   - task: DownloadSecureFile@1

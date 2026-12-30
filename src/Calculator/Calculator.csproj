@@ -4,6 +4,8 @@
 		<!-- The iOS workload is not available on Linux, and Windows App SDK apps can only be built on Windows -->
 		<TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Linux'))">$(TargetFrameworks);net11.0-ios</TargetFrameworks>
 		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(TargetFrameworks);net11.0-windows10.0.26100</TargetFrameworks>
+		<!-- Used by the CI, to build a platform without the workloads of the other ones -->
+		<TargetFrameworks Condition="'$(CalculatorTargetFramework)' != ''">$(CalculatorTargetFramework)</TargetFrameworks>
 
 		<OutputType>Exe</OutputType>
 		<UnoSingleProject>true</UnoSingleProject>
