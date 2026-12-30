@@ -41,7 +41,8 @@ jobs:
       for RID in linux-x64 linux-arm64 linux-arm; do
         OUTPUT=$(build.sourcesdirectory)/artifacts/$RID
         dotnet publish -f net11.0-desktop -c Release -r $RID --self-contained true $(build.sourcesdirectory)/src/Calculator/Calculator.csproj "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" -o $OUTPUT
-        echo "$GITVERSION_FULLSEMVER" > $OUTPUT/VERSION
+        # Version of the snap, unique for each build
+        echo "$GITVERSION_MAJORMINORPATCH-$(Build.BuildId)" > $OUTPUT/VERSION
         (cd $OUTPUT && zip -qr $(Build.ArtifactStagingDirectory)/skia/Calculator-$RID.zip .)
       done
     displayName: 'Build the Linux applications'
