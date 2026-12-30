@@ -1,5 +1,5 @@
 parameters:
-# Name of the store key in the secure files of the library. The packages are signed with a debug key when it is empty.
+# Name of the store key in the secure files of the library. The packages are signed with a temporary key when it is empty.
 - name: KeystoreSecureFile
   type: string
   default: ''
@@ -57,12 +57,16 @@ jobs:
         secureFile: ${{ parameters.KeystoreSecureFile }}
 
   - bash: |
-      SIGNING=()
-      if [ -n "$KEYSTORE_PATH" ]; then
-        # The passwords are read from the environment by the signing tools
-        SIGNING=("-p:AndroidSigningKeyStore=$KEYSTORE_PATH" "-p:AndroidSigningKeyAlias=${{ parameters.KeystoreAlias }}" "-p:AndroidSigningStorePass=env:KEYSTORE_PASSWORD" "-p:AndroidSigningKeyPass=env:KEYSTORE_PASSWORD")
+      set -e
+      ALIAS=${{ parameters.KeystoreAlias }}
+      if [ -z "$KEYSTORE_PATH" ]; then
+        # Temporary key: this package can be installed, but not uploaded to the store
+        export KEYSTORE_PASSWORD=$(uuidgen)
+        KEYSTORE_PATH=$(Agent.TempDirectory)/debug.keystore
+        keytool -genkeypair -keystore $KEYSTORE_PATH -alias $ALIAS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Uno Calculator CI"
       fi
-      dotnet publish -f net11.0-android -c Release $(build.sourcesdirectory)/src/Calculator/Calculator.csproj -p:AndroidSdkDirectory=$ANDROID_HOME -p:AndroidNdkDirectory=$ANDROID_NDK_LATEST_HOME "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" "${SIGNING[@]}"
+      # The passwords are read from the environment by the signing tools
+      dotnet publish -f net11.0-android -c Release $(build.sourcesdirectory)/src/Calculator/Calculator.csproj -p:AndroidSdkDirectory=$ANDROID_HOME -p:AndroidNdkDirectory=$ANDROID_NDK_LATEST_HOME "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" -p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$KEYSTORE_PATH" "-p:AndroidSigningKeyAlias=$ALIAS" -p:AndroidSigningStorePass=env:KEYSTORE_PASSWORD -p:AndroidSigningKeyPass=env:KEYSTORE_PASSWORD
     displayName: 'Build Store Packages'
     ${{ if ne(parameters.KeystoreSecureFile, '') }}:
       env:
