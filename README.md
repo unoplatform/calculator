@@ -48,7 +48,7 @@ dotnet run -f net11.0-desktop
 ```
 
 ### Published applications
-The published applications are fully trimmed, and compiled with NativeAOT (ReadyToRun for Linux arm). Trimming removes the types that are only used by bindings: they need the `[Bindable]` attribute and public properties, and changes must be tested with a published application.
+The published applications are fully trimmed, and compiled with NativeAOT. Windows and Linux arm use ReadyToRun: on Windows, the accessibility support of Uno Platform needs the built-in COM interop, that NativeAOT does not have. Trimming removes the types that are only used by bindings: they need the `[Bindable]` attribute and public properties, and changes must be tested with a published application.
 
 The WebAssembly application is compiled ahead of time for the methods listed in `src/Calculator/Platforms/WebAssembly/aot.profile`. To update the profile after a significant change:
 1. Run `dotnet publish -f net11.0-browserwasm -c Release -p:UnoGenerateAotProfile=true`.

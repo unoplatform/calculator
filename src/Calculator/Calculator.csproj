@@ -34,8 +34,9 @@
 
 	<!--
 	Published applications are fully trimmed, and compiled with NativeAOT where the platform supports it:
-	- Linux (x64 and arm64), macOS, Windows, iOS and Android use NativeAOT
+	- Linux (x64 and arm64), macOS, iOS and Android use NativeAOT
 	- Linux arm uses ReadyToRun
+	- Windows uses ReadyToRun: the accessibility support of Uno needs the built-in COM interop, that NativeAOT does not have
 	- WebAssembly uses the Mono AOT with the profile in Platforms/WebAssembly/aot.profile
 	Use -p:CalculatorNativeAot=false to publish with ReadyToRun instead of NativeAOT.
 	-->
@@ -45,8 +46,18 @@
 		<!-- The native symbols are larger than the application -->
 		<CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-desktop' AND ($(RuntimeIdentifier.StartsWith('win')) OR ('$(RuntimeIdentifier)' == '' AND $([MSBuild]::IsOSPlatform('Windows'))))">
+		<_IsWindowsDesktop>true</_IsWindowsDesktop>
+		<!-- Disabled by default in trimmed applications -->
+		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(_IsWindowsDesktop)' == 'true'">
+		<!-- The methods called by COM are not visible to the trimmer -->
+		<TrimmerRootAssembly Include="Uno.UI.Runtime.Win32" />
+	</ItemGroup>
 	<PropertyGroup Condition="'$(Configuration)' == 'Release' AND '$(TargetFramework)' != '' AND '$(TargetFramework)' != 'net11.0-browserwasm'">
 		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == '' AND '$(RuntimeIdentifier)' == 'linux-arm'">false</CalculatorNativeAot>
+		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == '' AND '$(_IsWindowsDesktop)' == 'true'">false</CalculatorNativeAot>
 		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == ''">true</CalculatorNativeAot>
 		<PublishAot Condition="'$(CalculatorNativeAot)' == 'true'">true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
