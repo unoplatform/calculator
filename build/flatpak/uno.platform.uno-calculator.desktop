@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Uno Calculator
+Comment=The Uno Calculator
+Exec=uno-calculator
+Icon=uno.platform.uno-calculator
+Terminal=false
+Categories=Utility;Calculator;

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>uno.platform.uno-calculator</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Uno Calculator</name>
+  <summary>Standard, scientific and programmer calculator with unit and currency converters</summary>
+  <developer id="uno.platform">
+    <name>Uno Platform</name>
+  </developer>
+  <description>
+    <p>The Uno Calculator is a port of the Windows Calculator made with Uno Platform. It has standard, scientific and programmer modes, and converters for units and currencies.</p>
+  </description>
+  <launchable type="desktop-id">uno.platform.uno-calculator.desktop</launchable>
+  <url type="homepage">https://platform.uno</url>
+  <url type="bugtracker">https://github.com/unoplatform/calculator/issues</url>
+  <content_rating type="oars-1.1" />
+</component>

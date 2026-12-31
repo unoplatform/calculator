@@ -1,0 +1,95 @@
+jobs:
+- job: macOS
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'macOS-26'
+
+  variables:
+    - name: CalculatorTargetFramework
+      value: net11.0-desktop
+    - name: NUGET_PACKAGES
+      value: $(build.sourcesdirectory)/.nuget
+    - name: VersionCodeOffset
+      value: 400559 # last value for the APK release
+    - group: unoplatform.apple.ios.appstore.distribution
+
+  workspace:
+     clean: all
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: dotnet-install.yml
+  - template: canary-updater.yml
+  - template: gitversion.yml
+
+  - task: InstallAppleCertificate@2
+    displayName: Install the application certificate
+    inputs:
+      certSecureFile: UnoPlatform-Apple-Distribution.p12
+      certPwd: $(appleappstorecertificatepassword)
+      keychain: temp
+      opensslPkcsArgs: -legacy # The certificates use an algorithm that is no longer enabled by default in OpenSSL 3
+
+  - task: DownloadSecureFile@1
+    name: installerCertificate
+    displayName: Download the installer certificate
+    inputs:
+      secureFile: UnoPlatform-MacInstaller.p12
+
+  # InstallAppleCertificate can only add a single certificate to its temporary keychain
+  - bash: |
+      set -e
+      KEYCHAIN=$(Agent.TempDirectory)/installer.keychain
+      KEYCHAIN_PASSWORD=$(uuidgen)
+      security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+      security set-keychain-settings -lut 21600 "$KEYCHAIN"
+      security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+      security import "$CERTIFICATE_PATH" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+      security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+      security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+    displayName: Install the installer certificate
+    env:
+      CERTIFICATE_PATH: $(installerCertificate.secureFilePath)
+      CERTIFICATE_PASSWORD: $(appleappstorecertificatepassword)
+
+  - task: DownloadSecureFile@1
+    name: macProfile
+    displayName: Download the provisioning profile
+    inputs:
+      secureFile: Uno_Calculator_mac.provisionprofile
+
+  - bash: dotnet build $(build.sourcesdirectory)/src/build/build.csproj -c Release
+    displayName: Update versions
+
+  - bash: |
+      cd $(build.sourcesdirectory)/src/CalcManager
+      ./build_macos.sh
+    displayName: Build native CalcManager
+
+  - bash: |
+      $(build.sourcesdirectory)/build/macos/build-pkg.sh "$PROFILE_PATH" $(build.artifactstagingdirectory)
+    displayName: Build the App Store package
+    env:
+      PROFILE_PATH: $(macProfile.secureFilePath)
+      SCREENSHOT_PATH: $(Agent.TempDirectory)/Calculator.png
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)
+      ArtifactName: Uno-Calculator-macOS
+      ArtifactType: Container
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish the screenshot of the started application
+    condition: always()
+    continueOnError: true
+    inputs:
+      PathtoPublish: $(Agent.TempDirectory)/Calculator.png
+      ArtifactName: Uno-Calculator-macOS-screenshot
+      ArtifactType: Container

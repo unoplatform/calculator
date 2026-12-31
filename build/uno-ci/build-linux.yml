@@ -1,0 +1,146 @@
+jobs:
+- job: Linux_Skia
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'ubuntu-24.04'
+
+  variables:
+    CalculatorTargetFramework: net11.0-desktop
+    NUGET_PACKAGES: $(build.sourcesdirectory)/.nuget
+    VersionCodeOffset: 400559 # last value for the APK release
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+
+  workspace:
+    clean: all
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: dotnet-install.yml
+  - template: canary-updater.yml
+  - template: gitversion.yml
+
+  - bash: |
+      sudo apt-get $APT_OPTIONS update
+      sudo apt-get $APT_OPTIONS install -y clang llvm lld g++-aarch64-linux-gnu g++-arm-linux-gnueabihf
+    displayName: 'Install the compilers'
+    retryCountOnTaskFailure: 3
+
+  - bash: |
+      cd src/CalcManager
+      ./build_linux.sh
+    displayName: 'Build CalcManager'
+
+  - bash: dotnet build $(build.sourcesdirectory)/src/build/build.csproj -c Release
+    displayName: Update versions
+
+  - bash: |
+      set -e
+      mkdir -p $(Build.ArtifactStagingDirectory)/skia
+      for RID in linux-x64 linux-arm64 linux-arm; do
+        OUTPUT=$(build.sourcesdirectory)/artifacts/$RID
+        dotnet publish -f net11.0-desktop -c Release -r $RID --self-contained true $(build.sourcesdirectory)/src/Calculator/Calculator.csproj "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" -o $OUTPUT
+        # Version of the snap, unique for each build
+        echo "$GITVERSION_MAJORMINORPATCH-$(Build.BuildId)" > $OUTPUT/VERSION
+        (cd $OUTPUT && zip -qr $(Build.ArtifactStagingDirectory)/skia/Calculator-$RID.zip .)
+      done
+    displayName: 'Build the Linux applications'
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Package Artifacts
+    retryCountOnTaskFailure: 3
+    inputs:
+      pathToPublish: $(build.artifactstagingdirectory)
+      artifactType: container
+      artifactName: Calculator
+
+- job: Linux_Snap
+  dependsOn:
+    - Linux_Skia
+  pool:
+    vmImage: 'ubuntu-24.04'
+
+  variables:
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+
+  steps:
+  - template: linux-download-app.yml
+
+  - bash: |
+      sudo snap install snapcraft --classic
+      # The arm64 libraries are needed to create the arm64 snap
+      sudo dpkg --add-architecture arm64
+      sudo tee /etc/apt/sources.list.d/arm64-ports.sources > /dev/null <<EOF
+      Types: deb
+      URIs: http://ports.ubuntu.com/ubuntu-ports
+      Suites: noble noble-updates noble-security
+      Components: main universe
+      Architectures: arm64
+      Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+      EOF
+      # The main archive only has the amd64 packages
+      sudo sed -i '/^Architectures:/d; /^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+      sudo apt-get $APT_OPTIONS update
+    displayName: 'Install Snapcraft'
+    retryCountOnTaskFailure: 3
+
+  - bash: |
+      set -e
+      export PATH=$PATH:/snap/bin
+      mkdir -p $(build.artifactstagingdirectory)/skia
+      for ARCH in amd64 arm64; do
+        # Each snap is built in its own folder, as the parts are not shared between architectures
+        WORK=$(Agent.TempDirectory)/snap-$ARCH
+        cp -r $(build.sourcesdirectory)/build $WORK
+        (cd $WORK && sudo snapcraft pack --destructive-mode --platform $ARCH --verbose)
+        cp $WORK/*.snap $(build.artifactstagingdirectory)/skia/
+      done
+    displayName: 'Build the snaps'
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Package Artifacts
+    retryCountOnTaskFailure: 3
+    inputs:
+      pathToPublish: $(build.artifactstagingdirectory)
+      artifactType: container
+      artifactName: Calculator
+
+- job: Linux_Flatpak
+  dependsOn:
+    - Linux_Skia
+  pool:
+    vmImage: 'ubuntu-24.04'
+
+  variables:
+    APT_OPTIONS: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+
+  steps:
+  - template: linux-download-app.yml
+
+  - bash: |
+      sudo apt-get $APT_OPTIONS update
+      sudo apt-get $APT_OPTIONS install -y flatpak flatpak-builder qemu-user-static
+      flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    displayName: 'Install Flatpak'
+    retryCountOnTaskFailure: 3
+
+  - bash: |
+      set -e
+      cd $(build.sourcesdirectory)/build/flatpak
+      mkdir -p $(build.artifactstagingdirectory)/skia
+      for ARCH in x86_64 aarch64; do
+        flatpak-builder --user --arch=$ARCH --install-deps-from=flathub --disable-rofiles-fuse --force-clean --repo=repo build-$ARCH uno.platform.uno-calculator.yml
+        flatpak build-bundle --arch=$ARCH --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo $(build.artifactstagingdirectory)/skia/uno-calculator-$ARCH.flatpak uno.platform.uno-calculator
+      done
+    displayName: 'Build the Flatpaks'
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Package Artifacts
+    retryCountOnTaskFailure: 3
+    inputs:
+      pathToPublish: $(build.artifactstagingdirectory)
+      artifactType: container
+      artifactName: Calculator

@@ -1,5 +1,6 @@
 name: uno-calculator
-base: core18
+title: Uno Calculator
+base: core24
 summary: The Uno Calculator
 description: |
   The powerful Uno Calculator receives a makeover from Uno Platform with a wide variety of features.
@@ -11,43 +12,89 @@ icon: SnapStoreLogo.scale-400.png
 # Ensures that the version specified by the part is used for the snap
 adopt-info: uno-calculator
 
-architectures:
-  - build-on: amd64
-  - build-on: arm64
-  - build-on: armhf
+# The application is already compiled, so the arm64 snap can be created on an amd64 machine
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: [amd64]
+  arm64:
+    build-on: [amd64, arm64]
+    build-for: [arm64]
+
+plugs:
+  # Graphics drivers: https://canonical.com/mir/docs/the-gpu-2404-snap-interface
+  gpu-2404:
+    interface: content
+    target: $SNAP/gpu-2404
+    default-provider: mesa-2404
+
+layout:
+  /usr/share/libdrm:
+    bind: $SNAP/gpu-2404/libdrm
+  /usr/share/drirc.d:
+    symlink: $SNAP/gpu-2404/drirc.d
+  /usr/share/X11/XErrorDB:
+    symlink: $SNAP/gpu-2404/X11/XErrorDB
 
 parts:
   uno-calculator:
     plugin: dump
+    source:
+      - to amd64: app/linux-x64
+      - to arm64: app/linux-arm64
+
     stage-packages:
-      - libfontconfig1
-      - libfreetype6
-      - libpng16-16
-
-      # https://github.com/dotnet/core/blob/115fc55fc44cde03d3dd8af96e38a8350710ed99/release-notes/7.0/linux-packages.md?plain=1#L84
-      - libgssapi-krb5-2
-      - libstdc++6
-      - zlib1g 
-
-    source: 
-      - on amd64: Calculator/skia/Calculator-linux-x64.zip
-      - on arm64: Calculator/skia/Calculator-linux-arm64.zip
-      - on armhf: Calculator/skia/Calculator-linux-arm.zip
+      - to amd64:
+        - libfontconfig1:amd64
+        - fontconfig-config
+        - libgssapi-krb5-2:amd64
+        - libicu74:amd64
+        - libssl3t64:amd64
+        - libstdc++6:amd64
+        - libx11-6:amd64
+        - libxext6:amd64
+        - libxfixes3:amd64
+        - libxi6:amd64
+        - libxkbcommon0:amd64
+        - libxrandr2:amd64
+      - to arm64:
+        - libfontconfig1:arm64
+        - fontconfig-config
+        - libgssapi-krb5-2:arm64
+        - libicu74:arm64
+        - libssl3t64:arm64
+        - libstdc++6:arm64
+        - libx11-6:arm64
+        - libxext6:arm64
+        - libxfixes3:arm64
+        - libxi6:arm64
+        - libxkbcommon0:arm64
+        - libxrandr2:arm64
 
     override-pull: |
-      snapcraftctl pull
-      SNAPVER="$(cat VERSION)"
-      snapcraftctl set-version "$SNAPVER"
+      craftctl default
+      craftctl set version="$(cat VERSION)"
 
     override-build: |
-      snapcraftctl build
-      chmod +x Calculator.Skia.Gtk
+      craftctl default
+      chmod +x $CRAFT_PART_INSTALL/Calculator
+
+  gpu-2404:
+    source: https://github.com/canonical/gpu-snap.git
+    plugin: dump
+    prime:
+      - bin/gpu-2404-wrapper
 
 apps:
   uno-calculator:
-    extensions: [gnome-3-28]
-    command: Calculator.Skia.Gtk
+    command: Calculator
+    command-chain:
+      - bin/gpu-2404-wrapper
+    environment:
+      FONTCONFIG_FILE: $SNAP/etc/fonts/fonts.conf
     plugs:
       - network
-      - mount-observe
-      - process-control
+      - desktop
+      - desktop-legacy
+      - x11
+      - opengl

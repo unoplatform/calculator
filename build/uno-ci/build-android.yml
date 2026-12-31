@@ -1,0 +1,96 @@
+parameters:
+# Name of the store key in the secure files of the library. The packages are signed with a temporary key when it is empty.
+- name: KeystoreSecureFile
+  type: string
+  default: ''
+- name: KeystoreAlias
+  type: string
+  default: 'calc-prod'
+
+jobs:
+- job: Android
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'ubuntu-24.04'
+
+  variables:
+    CalculatorTargetFramework: net11.0-android
+    NUGET_PACKAGES: $(build.sourcesdirectory)/.nuget
+    VersionCodeOffset: 400559 # last value for the APK release
+
+  workspace:
+     clean: all
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: linux-free-disk.yml
+  - template: dotnet-install.yml
+    parameters:
+      Workloads: android
+  - template: canary-updater.yml
+  - template: gitversion.yml
+  - template: jdk-setup.yml
+
+  - bash: dotnet build $(build.sourcesdirectory)/src/build/build.csproj -c Release
+    displayName: Update versions
+
+  - bash: |
+      export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME
+      cd $(build.sourcesdirectory)/src/CalcManager
+      ./build_android.sh
+    displayName: 'Build CalcManager'
+
+  - bash: |
+      dotnet build -t:InstallAndroidDependencies -f net11.0-android -c Release $(build.sourcesdirectory)/src/Calculator/Calculator.csproj -p:AndroidSdkDirectory=$ANDROID_HOME -p:AcceptAndroidSdkLicenses=true
+    displayName: 'Install Android SDK components'
+    retryCountOnTaskFailure: 3
+
+  - ${{ if ne(parameters.KeystoreSecureFile, '') }}:
+    - task: DownloadSecureFile@1
+      name: androidKeystore
+      displayName: 'Download the store key'
+      inputs:
+        secureFile: ${{ parameters.KeystoreSecureFile }}
+
+  - bash: |
+      set -e
+      ALIAS=${{ parameters.KeystoreAlias }}
+      if [ -z "$KEYSTORE_PATH" ]; then
+        # Temporary key: this package can be installed, but not uploaded to the store
+        export KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+        KEYSTORE_PATH=$(Agent.TempDirectory)/debug.keystore
+        keytool -genkeypair -keystore $KEYSTORE_PATH -alias $ALIAS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Uno Calculator CI"
+      fi
+      # The passwords are read from the environment by the signing tools
+      dotnet publish -f net11.0-android -c Release $(build.sourcesdirectory)/src/Calculator/Calculator.csproj -p:AndroidSdkDirectory=$ANDROID_HOME -p:AndroidNdkDirectory=$ANDROID_NDK_LATEST_HOME "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" -p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$KEYSTORE_PATH" "-p:AndroidSigningKeyAlias=$ALIAS" -p:AndroidSigningStorePass=env:KEYSTORE_PASSWORD -p:AndroidSigningKeyPass=env:KEYSTORE_PASSWORD
+    displayName: 'Build Store Packages'
+    ${{ if ne(parameters.KeystoreSecureFile, '') }}:
+      env:
+        KEYSTORE_PATH: $(androidKeystore.secureFilePath)
+        KEYSTORE_PASSWORD: $(KeystorePassword)
+
+  - task: CopyFiles@2
+    displayName: 'Publish Android Binaries'
+    retryCountOnTaskFailure: 3
+    inputs:
+      SourceFolder: $(build.sourcesdirectory)/src/Calculator/bin/Release/net11.0-android
+      Contents: |
+        *.aab
+        *.apk
+      TargetFolder: $(build.artifactstagingdirectory)/android-netcore
+      CleanTargetFolder: false
+      OverWrite: false
+      flattenFolders: false
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Package Artifacts
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      pathToPublish: $(build.artifactstagingdirectory)
+      artifactType: container
+      artifactName: Calculator

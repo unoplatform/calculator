@@ -301,3 +301,12 @@ src/GraphControl/GraphingImplOverrides.props
 
 # MFractors (Xamarin productivity tool) working folder
 .mfractor/
+
+# Packaging
+/artifacts/
+/build/app/
+/build/flatpak/build-*/
+/build/flatpak/repo/
+/build/flatpak/.flatpak-builder/
+*.snap
+*.keystore

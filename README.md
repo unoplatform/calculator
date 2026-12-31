@@ -1,6 +1,6 @@
 # Uno Calculator
 
-The Uno Calculator is a port of the [Windows Calculator](https://github.com/microsoft/calculator) to C# and to the [Uno Platform](https://platform.uno) for iOS, macOS, Android, WebAssembly and Linux.
+The Uno Calculator is a port of the [Windows Calculator](https://github.com/microsoft/calculator) to C# and to the [Uno Platform](https://platform.uno) for iOS, macOS, Android, WebAssembly, Windows and Linux.
 
 The app provides standard, scientific, and programmer calculator functionality, as well as a set of converters between various units of measurement and currencies.
 
@@ -24,32 +24,43 @@ The Uno Calculator will regularly follow with the Windows Calculator updates. Yo
 
 ## Getting started
 Prerequisites:
-- Your computer must be running Windows 10, version 1803 or newer.
-- Install the latest version of [Visual Studio](https://developer.microsoft.com/en-us/windows/downloads).
-  - Install the "Universal Windows Platform Development" workload.
-  - Install the optional "C++ Universal Windows Platform tools" component.
-  - Install the Xamarin Development component
-  - Install the optional "Mobile C++ development tools" component.
-  - Install the latest Windows 10 SDK.
+- Install the [.NET 11 SDK](https://dotnet.microsoft.com/download), and the workloads for the platforms to build: `dotnet workload install wasm-tools android ios`.
+- Follow the [Uno Platform setup](https://platform.uno/docs/articles/get-started.html) for your editor.
 
-> When using Visual Studio 2019, the `.vsconfig` feature will automatically prompt to install missing components.
+The Calculator is a single project, [src/Calculator/Calculator.csproj](/src/Calculator/Calculator.csproj). The calculation engine is written in C++ and must be built first, with the script of the platform in [src/CalcManager](/src/CalcManager):
 
-- Get the code:
-    ```
-    git clone https://github.com/unoplatform/calculator
-    ```
+| Platform | Engine | Application |
+| --- | --- | --- |
+| WebAssembly | `build.sh`, with the version of [Emscripten](https://emscripten.org) used by .NET (see the script) | `-f net11.0-browserwasm` |
+| Android | `build_android.sh`, with the Android NDK 28 or later | `-f net11.0-android` |
+| iOS | `build_ios.sh` | `-f net11.0-ios` |
+| macOS | `build_macos.sh` | `-f net11.0-desktop` |
+| Linux | `build_linux.sh` | `-f net11.0-desktop` |
+| Windows | `msbuild src\CalcManager.Win32\CalcManager.Win32.vcxproj /p:Platform=x64` | `-f net11.0-desktop` or `-f net11.0-windows10.0.26100` |
 
-- Open [src\Calculator.sln](/src/Calculator.sln) in Visual Studio to build and run the Calculator app.
+For instance on Linux:
+```
+git clone https://github.com/unoplatform/calculator
+cd calculator/src/CalcManager
+./build_linux.sh
+cd ../Calculator
+dotnet run -f net11.0-desktop
+```
 
-If building for WebAssembly fails, make sure to follow the notes in the `calculator/src/CalcManager/build.sh` file.
+### Published applications
+The published applications are fully trimmed, and compiled with NativeAOT. Windows and Linux arm use ReadyToRun: on Windows, the accessibility support of Uno Platform needs the built-in COM interop, that NativeAOT does not have. Trimming removes the types that are only used by bindings in the WebAssembly application: they need the `[Bindable]` attribute and public properties. Changes must be tested with a published application.
+
+The WebAssembly application is compiled ahead of time for the methods listed in `src/Calculator/Platforms/WebAssembly/aot.profile`. To update the profile after a significant change:
+1. Run `dotnet publish -f net11.0-browserwasm -c Release -p:UnoGenerateAotProfile=true`.
+1. Serve the published `wwwroot` folder, open the application, and use each mode.
+1. Press Alt+Shift+P to download the new `aot.profile`, then replace the existing file.
+
+The browser renders with WebGPU, and with WebGL when WebGPU is not available.
 
 ## Contributing
 We ❤ contributions. The team encourages community feedback and contributions. Please follow our [contributing guidelines](CONTRIBUTING.md).
 
 If Calculator is not working properly, please [file an issue](https://github.com/nventive/calculator/issues).
-
-## Data / Telemetry
-This project collects usage data and sends it to App Center to help improve the quality of the calculator.
 
 ## Reporting Security Issues
 Security issues and bugs should be reported through the [GitHub security tab](https://github.com/nventive/calculator/security).

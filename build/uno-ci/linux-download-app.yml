@@ -1,0 +1,15 @@
+# Extracts the published Linux applications in build/app
+steps:
+- task: DownloadBuildArtifacts@1
+  inputs:
+    artifactName: Calculator
+    itemPattern: 'Calculator/skia/*.zip'
+    downloadPath: '$(Agent.TempDirectory)'
+
+- bash: |
+    set -e
+    mkdir -p $(build.sourcesdirectory)/build/app
+    for RID in linux-x64 linux-arm64; do
+      unzip -q $(Agent.TempDirectory)/Calculator/skia/Calculator-$RID.zip -d $(build.sourcesdirectory)/build/app/$RID
+    done
+  displayName: 'Extract the applications'

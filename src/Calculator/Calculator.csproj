@@ -1,0 +1,175 @@
+<Project Sdk="Uno.Sdk">
+	<PropertyGroup>
+		<TargetFrameworks>net11.0-android;net11.0-browserwasm;net11.0-desktop</TargetFrameworks>
+		<!-- The iOS workload is not available on Linux, and Windows App SDK apps can only be built on Windows -->
+		<TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Linux'))">$(TargetFrameworks);net11.0-ios</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(TargetFrameworks);net11.0-windows10.0.26100</TargetFrameworks>
+		<!-- Used by the CI, to build a platform without the workloads of the other ones -->
+		<TargetFrameworks Condition="'$(CalculatorTargetFramework)' != ''">$(CalculatorTargetFramework)</TargetFrameworks>
+
+		<OutputType>Exe</OutputType>
+		<UnoSingleProject>true</UnoSingleProject>
+
+		<AssemblyName>Calculator</AssemblyName>
+		<RootNamespace>CalculatorApp</RootNamespace>
+		<DefaultLanguage>en-US</DefaultLanguage>
+
+		<!-- The versions are updated by src/build/build.csproj during the CI -->
+		<ApplicationTitle>Uno Calculator</ApplicationTitle>
+		<ApplicationId>uno.platform.calculator</ApplicationId>
+		<ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+		<ApplicationVersion>1</ApplicationVersion>
+		<ApplicationPublisher>unoplatform</ApplicationPublisher>
+		<Description>The Uno Calculator, a port of the Windows Calculator made with Uno Platform.</Description>
+
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<NoWarn>$(NoWarn);Uno0001;NU1701</NoWarn>
+
+		<UnoFeatures>
+			Skia;
+		</UnoFeatures>
+		<!-- The browser renders with WebGPU, and falls back to Skia when WebGPU is not available. See Platforms/WebAssembly/Program.cs -->
+		<UnoFeatures Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">$(UnoFeatures);WebGpu;</UnoFeatures>
+	</PropertyGroup>
+
+	<!--
+	Published applications are fully trimmed, and compiled with NativeAOT where the platform supports it:
+	- Linux (x64 and arm64), macOS, iOS and Android use NativeAOT
+	- Linux arm uses ReadyToRun
+	- Windows uses ReadyToRun: the accessibility support of Uno needs the built-in COM interop, that NativeAOT does not have
+	- WebAssembly uses the Mono AOT with the profile in Platforms/WebAssembly/aot.profile
+	Use -p:CalculatorNativeAot=false to publish with ReadyToRun instead of NativeAOT.
+	-->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<!-- Not on the other platforms: it removes styles that are used, and does not make the application smaller -->
+		<UnoXamlResourcesTrimming Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">true</UnoXamlResourcesTrimming>
+		<TrimMode>full</TrimMode>
+		<!-- The native symbols are larger than the application -->
+		<CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-desktop' AND ($(RuntimeIdentifier.StartsWith('win')) OR ('$(RuntimeIdentifier)' == '' AND $([MSBuild]::IsOSPlatform('Windows'))))">
+		<_IsWindowsDesktop>true</_IsWindowsDesktop>
+		<!-- Disabled by default in trimmed applications -->
+		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(_IsWindowsDesktop)' == 'true'">
+		<!-- The methods called by COM are not visible to the trimmer -->
+		<TrimmerRootAssembly Include="Uno.UI.Runtime.Win32" />
+	</ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' AND '$(TargetFramework)' != '' AND '$(TargetFramework)' != 'net11.0-browserwasm'">
+		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == '' AND '$(RuntimeIdentifier)' == 'linux-arm'">false</CalculatorNativeAot>
+		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == '' AND '$(_IsWindowsDesktop)' == 'true'">false</CalculatorNativeAot>
+		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == ''">true</CalculatorNativeAot>
+		<PublishAot Condition="'$(CalculatorNativeAot)' == 'true'">true</PublishAot>
+		<PublishTrimmed>true</PublishTrimmed>
+		<PublishReadyToRun Condition="'$(CalculatorNativeAot)' != 'true' AND '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(CalculatorNativeAot)' != ''">
+		<!-- The pages, and the properties used by their bindings, are found with reflection -->
+		<TrimmerRootAssembly Include="Calculator" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Nager.Country" Version="4.8.2" />
+		<PackageReference Include="Nager.Country.Translation" Version="4.8.2" />
+		<PackageReference Include="Uno.Core.Extensions.Disposables" Version="5.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="DataLoaders\DefautlFromToCurrency.json" />
+		<!-- The translations are found with reflection -->
+		<TrimmerRootAssembly Include="Nager.Country.Translation" />
+		<!-- Artwork from the original Windows Calculator, not used by this application -->
+		<Content Remove="Assets\Calculator*.png;Assets\Date*.png;Assets\Programmer*.png;Assets\Scientific*.png;Assets\Standard*.png" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0-desktop'">
+		<!-- The other platforms have their own icons -->
+		<UnoIcon Include="Assets\Icons\icon.png" />
+	</ItemGroup>
+
+	<Choose>
+		<When Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+			<!-- The CI provides the store key with the AndroidSigning* properties. The debug key of the machine is used otherwise. -->
+			<PropertyGroup Condition="'$(AndroidSigningKeyStore)' != ''">
+				<AndroidKeyStore>true</AndroidKeyStore>
+			</PropertyGroup>
+			<ItemGroup>
+				<!-- Built by src/CalcManager/build_android.sh -->
+				<AndroidNativeLibrary Include="..\CalcManager\bin\android\armeabi-v7a\libCalcManager.so" Abi="armeabi-v7a" />
+				<AndroidNativeLibrary Include="..\CalcManager\bin\android\arm64-v8a\libCalcManager.so" Abi="arm64-v8a" />
+				<AndroidNativeLibrary Include="..\CalcManager\bin\android\x86_64\libCalcManager.so" Abi="x86_64" />
+			</ItemGroup>
+		</When>
+
+		<When Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+			<PropertyGroup Condition="'$(Configuration)'=='Release'">
+				<RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+				<CodesignKey>iPhone Distribution</CodesignKey>
+			</PropertyGroup>
+			<ItemGroup>
+				<!-- Built by src/CalcManager/build_ios.sh -->
+				<NativeReference Condition="'$(RuntimeIdentifier)' == 'ios-arm64'"
+								 Include="..\CalcManager\bin\ios\arm64\libCalcManager.a" Kind="Static" IsCxx="true" ForceLoad="true" />
+				<NativeReference Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"
+								 Include="..\CalcManager\bin\iossimulator\arm64\libCalcManager.a" Kind="Static" IsCxx="true" ForceLoad="true" />
+				<NativeReference Condition="'$(RuntimeIdentifier)' == 'iossimulator-x64'"
+								 Include="..\CalcManager\bin\iossimulator\x64\libCalcManager.a" Kind="Static" IsCxx="true" ForceLoad="true" />
+			</ItemGroup>
+		</When>
+
+		<When Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">
+			<PropertyGroup>
+				<WasmShellIndexHtmlPath>$(MSBuildProjectDirectory)\Platforms\WebAssembly\index.html</WasmShellIndexHtmlPath>
+				<WasmShellEnableJiterpreter>true</WasmShellEnableJiterpreter>
+				<!-- .NET 11 ignores the P/Invokes of assemblies that are not marked as supporting "browser".
+					 The default value is "BrowserWasm1.0", so the attribute is set in Platforms/WebAssembly/Program.cs -->
+				<GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
+			</PropertyGroup>
+			<PropertyGroup Condition="'$(Configuration)'=='Release'">
+				<WasmShellMonoRuntimeExecutionMode>InterpreterAndAOT</WasmShellMonoRuntimeExecutionMode>
+			</PropertyGroup>
+			<ItemGroup>
+				<EmbeddedResource Include="Platforms\WebAssembly\WasmScripts\*.js" Exclude="Platforms\WebAssembly\WasmScripts\AppManifest.js" />
+				<Content Update="Platforms\WebAssembly\Images\*.png" Link="Images\%(Filename)%(Extension)" />
+				<!-- Built by src/CalcManager/build.sh -->
+				<Content Include="..\CalcManager\bin\wasm\**\*.a" />
+			</ItemGroup>
+		</When>
+
+		<When Condition="'$(TargetFramework)' == 'net11.0-desktop'">
+			<!-- Built by src/CalcManager/build_linux.sh, src/CalcManager/build_macos.sh and CalcManager.Win32.vcxproj.
+				 The Windows library is renamed to match the name used by the P/Invokes. -->
+			<ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+				<None Include="..\CalcManager\bin\runtimes\**\libCalcManager.*" Link="runtimes\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+				<None Condition="Exists('..\x64\$(Configuration)\CalcManager.Win32.dll')" Include="..\x64\$(Configuration)\CalcManager.Win32.dll" Link="runtimes\win-x64\native\CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+				<None Condition="Exists('..\ARM64\$(Configuration)\CalcManager.Win32.dll')" Include="..\ARM64\$(Configuration)\CalcManager.Win32.dll" Link="runtimes\win-arm64\native\CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+			</ItemGroup>
+			<ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+				<None Include="..\CalcManager\bin\runtimes\$(RuntimeIdentifier)\native\libCalcManager.*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+				<None Condition="'$(RuntimeIdentifier)' == 'win-x64' AND Exists('..\x64\$(Configuration)\CalcManager.Win32.dll')" Include="..\x64\$(Configuration)\CalcManager.Win32.dll" Link="CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+				<None Condition="'$(RuntimeIdentifier)' == 'win-arm64' AND Exists('..\ARM64\$(Configuration)\CalcManager.Win32.dll')" Include="..\ARM64\$(Configuration)\CalcManager.Win32.dll" Link="CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+			</ItemGroup>
+		</When>
+
+		<When Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+			<PropertyGroup>
+				<Platforms>x64;arm64</Platforms>
+				<_CalcManagerPlatform>$(Platform)</_CalcManagerPlatform>
+				<_CalcManagerPlatform Condition="'$(RuntimeIdentifier)' == 'win-arm64'">ARM64</_CalcManagerPlatform>
+				<_CalcManagerPlatform Condition="'$(RuntimeIdentifier)' == 'win-x64' OR '$(_CalcManagerPlatform)' == 'AnyCPU'">x64</_CalcManagerPlatform>
+			</PropertyGroup>
+			<ItemGroup>
+				<!-- Built by CalcManager.Win32.vcxproj -->
+				<Content Include="..\$(_CalcManagerPlatform)\$(Configuration)\CalcManager.Win32.dll" Link="CalcManager.dll" CopyToOutputDirectory="PreserveNewest" />
+			</ItemGroup>
+		</When>
+	</Choose>
+	<!-- The debug symbols of the native dependencies are larger than the application -->
+	<Target Name="RemoveSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(TargetFramework)' == 'net11.0-desktop'">
+		<ItemGroup>
+			<ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+		</ItemGroup>
+	</Target>
+</Project>

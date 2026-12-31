@@ -1,0 +1,65 @@
+jobs:
+- job: WebAssembly
+  timeoutInMinutes: 90
+
+  pool:
+    vmImage: 'ubuntu-24.04'
+
+  variables:
+    CalculatorTargetFramework: net11.0-browserwasm
+    NUGET_PACKAGES: $(build.sourcesdirectory)/.nuget
+    VersionCodeOffset: 400559 # last value for the APK release
+    EMSDK_VERSION: 6.0.2 # Must be the version used by the wasm-tools workload
+
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 0
+
+  - template: linux-free-disk.yml
+  - template: dotnet-install.yml
+    parameters:
+      Workloads: wasm-tools
+  - template: canary-updater.yml
+  - template: gitversion.yml
+
+  - bash: |
+      cd ~
+      git clone --branch $(EMSDK_VERSION) --depth 1 https://github.com/emscripten-core/emsdk
+      cd emsdk
+      ./emsdk install $(EMSDK_VERSION)
+      ./emsdk activate $(EMSDK_VERSION)
+    displayName: 'Setup Emscripten'
+    retryCountOnTaskFailure: 3
+
+  - bash: |
+      set -e
+      source ~/emsdk/emsdk_env.sh
+      cd src/CalcManager
+      ./build.sh
+    displayName: 'Build Wasm CalcManager'
+
+  - bash: dotnet build $(build.sourcesdirectory)/src/build/build.csproj -c Release
+    displayName: Update versions
+
+  - bash: |
+      dotnet publish -f net11.0-browserwasm -c Release $(build.sourcesdirectory)/src/Calculator/Calculator.csproj "/p:InformationalVersion=$GITVERSION_INFORMATIONALVERSION" -o $(build.sourcesdirectory)/artifacts/wasm /bl:$(build.artifactstagingdirectory)/wasm.binlog
+    displayName: 'Build Calculator'
+
+  - task: CopyFiles@2
+    displayName: 'Publish Wasm Binaries'
+    inputs:
+      SourceFolder: $(build.sourcesdirectory)/artifacts/wasm/wwwroot
+      Contents: '**/*'
+      TargetFolder: $(build.artifactstagingdirectory)/Uno-Calculator-wasm
+      CleanTargetFolder: false
+      OverWrite: false
+      flattenFolders: false
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)
+      ArtifactName: Uno-Calculator-wasm
+      ArtifactType: Container

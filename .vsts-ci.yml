@@ -1,7 +1,9 @@
-jobs:
-- template: build/uno-ci/build-skia-windows.yml
-- template: build/uno-ci/build-android-netcore-windows.yml
-- template: .vsts-ci.Linux.yml
-- template: .vsts-ci.catalyst.yml
-- template: .vsts-ci.iOS.yml
-- template: .vsts-ci.Skia.yml
+stages:
+- stage: Build
+  jobs:
+  - template: build/uno-ci/build-wasm.yml
+  - template: build/uno-ci/build-android.yml
+  - template: build/uno-ci/build-ios.yml
+  - template: build/uno-ci/build-macos.yml
+  - template: build/uno-ci/build-windows.yml
+  - template: build/uno-ci/build-linux.yml
