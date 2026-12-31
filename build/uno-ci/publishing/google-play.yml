@@ -1,0 +1,49 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+
+jobs:
+- deployment: GooglePlay_${{ parameters.phase }}
+  displayName: 'Google Play'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.GooglePlay_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: ubuntu-24.04
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Calculator'
+          inputs:
+            buildType: current
+            artifactName: Calculator
+            itemPattern: 'Calculator/android-netcore/*.aab'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - ${{ if eq(parameters.phase, 'upload') }}:
+          - task: ms-vsclient.google-play.google-play-release.GooglePlayRelease@4
+            displayName: 'Upload to the internal track'
+            inputs:
+              serviceEndpoint: 'Uno Platform Google Play'
+              applicationId: uno.platform.calculator
+              action: SingleBundle
+              bundleFile: $(Pipeline.Workspace)/drop/Calculator/android-netcore/uno.platform.calculator-Signed.aab
+              track: internal
+        - ${{ else }}:
+          - bash: build/store/android-version-code.sh "$(Pipeline.Workspace)/drop/Calculator/android-netcore/uno.platform.calculator-Signed.aab"
+            displayName: 'Read the version code of this build'
+          - task: ms-vsclient.google-play.google-play-promote.GooglePlayPromote@3
+            displayName: 'Promote this build to production'
+            inputs:
+              serviceEndpoint: 'Uno Platform Google Play'
+              packageName: uno.platform.calculator
+              versionCode: $(AndroidVersionCode)
+              sourceTrack: internal
+              destinationTrack: production
+              cleanSourceTrack: false

@@ -1,0 +1,61 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+- name: platform
+  type: string
+  values: [iOS, macOS]
+
+jobs:
+- deployment: AppStore_${{ parameters.platform }}_${{ parameters.phase }}
+  displayName: 'App Store (${{ parameters.platform }})'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.AppStore_${{ parameters.platform }}_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: macOS-15
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Uno-Calculator-${{ parameters.platform }}'
+          inputs:
+            buildType: current
+            artifactName: Uno-Calculator-${{ parameters.platform }}
+            itemPattern: '**/*.@(ipa|pkg)'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - bash: build/store/apple-package-info.sh "$(Pipeline.Workspace)/drop/Uno-Calculator-${{ parameters.platform }}"
+          displayName: 'Read the version of this build'
+        - ${{ if eq(parameters.phase, 'upload') }}:
+          - task: ms-vsclient.app-store.app-store-release.AppStoreRelease@1
+            displayName: 'Upload to TestFlight'
+            inputs:
+              serviceEndpoint: 'Uno Calculator App Store Connect'
+              releaseTrack: TestFlight
+              appIdentifier: uno.platform.calculator
+              appSpecificId: 1464736591
+              appType: ${{ parameters.platform }}
+              ipaPath: $(ApplePackagePath)
+              shouldSkipWaitingForProcessing: true
+        - ${{ else }}:
+          # Submits the build that is already on TestFlight, in place of one that still waits for
+          # review. It goes public when Apple approves it.
+          - task: ms-vsclient.app-store.app-store-release.AppStoreRelease@1
+            displayName: 'Submit this build for App Store review'
+            inputs:
+              serviceEndpoint: 'Uno Calculator App Store Connect'
+              releaseTrack: Production
+              appIdentifier: uno.platform.calculator
+              appType: ${{ parameters.platform }}
+              ipaPath: $(ApplePackagePath)
+              skipBinaryUpload: true
+              uploadMetadata: true
+              metadataPath: $(Build.SourcesDirectory)/build/store/appstore-metadata
+              shouldSubmitForReview: true
+              shouldAutoRelease: true
+              fastlaneArguments: '--app_version $(AppleVersion) --build_number $(AppleBuildNumber) --reject_if_possible true'

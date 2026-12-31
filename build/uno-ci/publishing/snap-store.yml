@@ -1,0 +1,37 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+
+jobs:
+- deployment: SnapStore_${{ parameters.phase }}
+  displayName: 'Snap Store'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.SnapStore_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  variables:
+  - group: Uno Calculator Snap Store
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: ubuntu-24.04
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Calculator'
+          inputs:
+            buildType: current
+            artifactName: Calculator
+            itemPattern: 'Calculator/skia/*.snap'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - bash: sudo snap install snapcraft --classic --channel=9.x/stable
+          displayName: 'Install snapcraft'
+          retryCountOnTaskFailure: 3
+        - bash: build/store/snap.sh ${{ parameters.phase }} "$(Pipeline.Workspace)/drop/Calculator/skia"
+          displayName: ${{ iif(eq(parameters.phase, 'release'), 'Release this build to stable', 'Upload to edge') }}
+          env:
+            SNAPCRAFT_STORE_CREDENTIALS: $(SNAPCRAFT_STORE_CREDENTIALS)

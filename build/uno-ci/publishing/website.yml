@@ -1,0 +1,50 @@
+parameters:
+- name: phase
+  type: string
+  values: [upload, release]
+
+jobs:
+- deployment: Website_${{ parameters.phase }}
+  displayName: 'Website'
+  ${{ if eq(parameters.phase, 'release') }}:
+    condition: and(not(canceled()), in(stageDependencies.Upload.Website_upload.result, 'Succeeded', 'SucceededWithIssues'))
+  variables:
+  - group: Uno Calculator Website
+  - name: BuildTag
+    value: ${{ iif(eq(parameters.phase, 'release'), 'wasm-prod', 'wasm-dev') }}
+  - name: SiteFolder
+    value: $(Pipeline.Workspace)/drop/Uno-Calculator-wasm/Uno-Calculator-wasm
+  environment: ${{ iif(eq(parameters.phase, 'release'), 'Uno Calculator Production', 'Uno Calculator Staging') }}
+  pool:
+    vmImage: ubuntu-24.04
+  strategy:
+    runOnce:
+      deploy:
+        steps:
+        - download: none
+        - checkout: self
+        - ${{ if eq(parameters.phase, 'release') }}:
+          - template: claim-release.yml
+        - task: DownloadBuildArtifacts@1
+          displayName: 'Download Uno-Calculator-wasm'
+          inputs:
+            buildType: current
+            artifactName: Uno-Calculator-wasm
+            itemPattern: 'Uno-Calculator-wasm/Uno-Calculator-wasm/**'
+            downloadPath: $(Pipeline.Workspace)/drop
+        - bash: python3 build/store/keep-previous-site-files.py "$(SiteFolder)" "$(BuildTag)"
+          displayName: 'Add the files of previous deployments'
+          env:
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+        - task: AzureStaticWebApp@0
+          displayName: 'Deploy the website'
+          inputs:
+            cwd: $(SiteFolder)
+            app_location: /
+            skip_app_build: true
+            skip_api_build: true
+            azure_static_web_apps_api_token: $(SWA_DEPLOYMENT_TOKEN)
+            ${{ if eq(parameters.phase, 'upload') }}:
+              deployment_environment: staging
+        - bash: echo "##vso[build.addbuildtag]$(BuildTag)"
+          displayName: 'Tag the build'
