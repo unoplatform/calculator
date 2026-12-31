@@ -5,7 +5,19 @@ param([Parameter(Mandatory)][string]$Path, [string]$Screenshot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
-Add-Type -Namespace Calculator -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);'
+Add-Type -Namespace Calculator -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extraInfo);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr deviceContext, uint flags);
+'@
+
+# Injected moves, as the application does not always receive the ones of SetCursorPos
+function Move-Mouse($x, $y) {
+	$width = [Calculator.Native]::GetSystemMetrics(0) - 1
+	$height = [Calculator.Native]::GetSystemMetrics(1) - 1
+	[Calculator.Native]::mouse_event(0x8001, [int]($x * 65535 / $width), [int]($y * 65535 / $height), 0, [UIntPtr]::Zero)
+}
 
 $errors = Join-Path ([IO.Path]::GetTempPath()) 'calculator-stderr.txt'
 $app = Start-Process $Path -WorkingDirectory (Split-Path $Path) -RedirectStandardError $errors -PassThru
@@ -55,23 +67,29 @@ try {
 	# Part of the styles: it is missing when too much is trimmed
 	$null = Find-Element 'TogglePaneButton'
 
+	# The calculation is in the history
+	$item = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)
+	if (-not (Find-Element 'HistoryListView').FindFirst('Descendants', $item)) { throw 'The history is empty' }
+
 	# Text under the mouse is announced a moment later, by a timer
-	$null = [Calculator.Mouse]::SetForegroundWindow($app.MainWindowHandle)
-	for ($i = 0; $i -lt 3; $i++) {
-		foreach ($id in 'num7Button', 'num3Button', 'CalculatorResults', 'plusButton') {
-			$area = (Find-Element $id).Current.BoundingRectangle
-			$null = [Calculator.Mouse]::SetCursorPos($area.X + $area.Width / 2 - 2, $area.Y + $area.Height / 2)
-			Start-Sleep -Milliseconds 100
-			$null = [Calculator.Mouse]::SetCursorPos($area.X + $area.Width / 2, $area.Y + $area.Height / 2)
-			Start-Sleep -Milliseconds 700
+	$null = [Calculator.Native]::SetForegroundWindow($app.MainWindowHandle)
+	foreach ($id in 'num7Button', 'num3Button', 'CalculatorResults', 'plusButton', 'num7Button') {
+		$area = (Find-Element $id).Current.BoundingRectangle
+		for ($step = -25; $step -le 5; $step++) {
+			Move-Mouse ($area.X + $area.Width / 2 + $step) ($area.Y + $area.Height / 2)
+			Start-Sleep -Milliseconds 40
 		}
+		Start-Sleep -Milliseconds 500
 	}
 
 	if ($Screenshot) {
 		Add-Type -AssemblyName System.Drawing
 		$area = $window.Current.BoundingRectangle
 		$bitmap = [Drawing.Bitmap]::new([int]$area.Width, [int]$area.Height)
-		[Drawing.Graphics]::FromImage($bitmap).CopyFromScreen([int]$area.X, [int]$area.Y, 0, 0, $bitmap.Size)
+		$graphics = [Drawing.Graphics]::FromImage($bitmap)
+		$deviceContext = $graphics.GetHdc()
+		$null = [Calculator.Native]::PrintWindow($app.MainWindowHandle, $deviceContext, 2)
+		$graphics.ReleaseHdc($deviceContext)
 		$bitmap.Save($Screenshot)
 	}
 

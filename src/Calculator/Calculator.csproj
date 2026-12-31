@@ -41,6 +41,7 @@
 	Use -p:CalculatorNativeAot=false to publish with ReadyToRun instead of NativeAOT.
 	-->
 	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<!-- Not on the other platforms: it removes styles that are used, and does not make the application smaller -->
 		<UnoXamlResourcesTrimming Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">true</UnoXamlResourcesTrimming>
 		<TrimMode>full</TrimMode>
 		<!-- The native symbols are larger than the application -->
@@ -61,13 +62,11 @@
 		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == ''">true</CalculatorNativeAot>
 		<PublishAot Condition="'$(CalculatorNativeAot)' == 'true'">true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
-		<!-- This removes styles that are used when the application is not compiled with NativeAOT -->
-		<UnoXamlResourcesTrimming Condition="'$(CalculatorNativeAot)' == 'true'">true</UnoXamlResourcesTrimming>
 		<PublishReadyToRun Condition="'$(CalculatorNativeAot)' != 'true' AND '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(CalculatorNativeAot)' == 'false'">
-		<!-- The pages are created with reflection -->
+	<ItemGroup Condition="'$(CalculatorNativeAot)' != ''">
+		<!-- The pages, and the properties used by their bindings, are found with reflection -->
 		<TrimmerRootAssembly Include="Calculator" />
 	</ItemGroup>
 
