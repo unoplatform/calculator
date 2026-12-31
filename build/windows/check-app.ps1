@@ -1,9 +1,11 @@
 # Starts the application and uses it through UI Automation, as a screen reader does.
-# Usage: check-app.ps1 <path of Calculator.exe>
-param([Parameter(Mandatory)][string]$Path)
+# Usage: check-app.ps1 <path of Calculator.exe> [path of the screenshot to create]
+param([Parameter(Mandatory)][string]$Path, [string]$Screenshot)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+Add-Type -Namespace Calculator -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);'
 
 $errors = Join-Path ([IO.Path]::GetTempPath()) 'calculator-stderr.txt'
 $app = Start-Process $Path -WorkingDirectory (Split-Path $Path) -RedirectStandardError $errors -PassThru
@@ -50,8 +52,30 @@ try {
 	Write-Host "Result of 7 + 3: $result"
 	if ($result -notmatch '\b10\b') { throw 'The result is not correct' }
 
-	# The notifications are raised later, by a timer
-	Start-Sleep -Seconds 10
+	# Part of the styles: it is missing when too much is trimmed
+	$null = Find-Element 'TogglePaneButton'
+
+	# Text under the mouse is announced a moment later, by a timer
+	$null = [Calculator.Mouse]::SetForegroundWindow($app.MainWindowHandle)
+	for ($i = 0; $i -lt 3; $i++) {
+		foreach ($id in 'num7Button', 'num3Button', 'CalculatorResults', 'plusButton') {
+			$area = (Find-Element $id).Current.BoundingRectangle
+			$null = [Calculator.Mouse]::SetCursorPos($area.X + $area.Width / 2 - 2, $area.Y + $area.Height / 2)
+			Start-Sleep -Milliseconds 100
+			$null = [Calculator.Mouse]::SetCursorPos($area.X + $area.Width / 2, $area.Y + $area.Height / 2)
+			Start-Sleep -Milliseconds 700
+		}
+	}
+
+	if ($Screenshot) {
+		Add-Type -AssemblyName System.Drawing
+		$area = $window.Current.BoundingRectangle
+		$bitmap = [Drawing.Bitmap]::new([int]$area.Width, [int]$area.Height)
+		[Drawing.Graphics]::FromImage($bitmap).CopyFromScreen([int]$area.X, [int]$area.Y, 0, 0, $bitmap.Size)
+		$bitmap.Save($Screenshot)
+	}
+
+	Start-Sleep -Seconds 3
 	Assert-Running
 	Write-Host 'The application is running'
 }

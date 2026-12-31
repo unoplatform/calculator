@@ -41,7 +41,7 @@
 	Use -p:CalculatorNativeAot=false to publish with ReadyToRun instead of NativeAOT.
 	-->
 	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
-		<UnoXamlResourcesTrimming>true</UnoXamlResourcesTrimming>
+		<UnoXamlResourcesTrimming Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">true</UnoXamlResourcesTrimming>
 		<TrimMode>full</TrimMode>
 		<!-- The native symbols are larger than the application -->
 		<CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
@@ -61,8 +61,15 @@
 		<CalculatorNativeAot Condition="'$(CalculatorNativeAot)' == ''">true</CalculatorNativeAot>
 		<PublishAot Condition="'$(CalculatorNativeAot)' == 'true'">true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
+		<!-- This removes styles that are used when the application is not compiled with NativeAOT -->
+		<UnoXamlResourcesTrimming Condition="'$(CalculatorNativeAot)' == 'true'">true</UnoXamlResourcesTrimming>
 		<PublishReadyToRun Condition="'$(CalculatorNativeAot)' != 'true' AND '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
 	</PropertyGroup>
+
+	<ItemGroup Condition="'$(CalculatorNativeAot)' == 'false'">
+		<!-- The pages are created with reflection -->
+		<TrimmerRootAssembly Include="Calculator" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Nager.Country" Version="4.8.2" />

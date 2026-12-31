@@ -69,7 +69,7 @@ jobs:
       tar -xf (Get-ChildItem $(build.artifactstagingdirectory)\*.msixbundle).FullName -C $folder
       New-Item -ItemType Directory "$folder\app" | Out-Null
       tar -xf (Get-ChildItem "$folder\*_x64.msix").FullName -C "$folder\app"
-      & $(build.sourcesdirectory)\build\windows\check-app.ps1 "$folder\app\Calculator.exe"
+      & $(build.sourcesdirectory)\build\windows\check-app.ps1 "$folder\app\Calculator.exe" $(Agent.TempDirectory)\Calculator.png
     displayName: 'Check the application'
     timeoutInMinutes: 5
 
@@ -94,3 +94,12 @@ jobs:
       pathToPublish: $(build.artifactstagingdirectory)
       artifactType: container
       artifactName: Uno-Calculator-windows
+
+  - task: PublishBuildArtifacts@1
+    displayName: Publish the screenshot of the started application
+    condition: always()
+    continueOnError: true
+    inputs:
+      pathToPublish: $(Agent.TempDirectory)\Calculator.png
+      artifactType: container
+      artifactName: Uno-Calculator-windows-screenshot
